@@ -5,6 +5,7 @@ import {
   pushMeetingRequest,
   pushMeetingRequestDecided,
   pushDemandeGroupe,
+  pushRecuperation,
   pushDecisionGroupe,
 } from "../../push.mjs";
 
@@ -146,4 +147,13 @@ export async function notifieDecisionGroupe(args: {
   accepte: boolean;
 }): Promise<void> {
   await pushDecisionGroupe(prisma, args);
+}
+
+/** Contacts de récupération : invitation ou demande d'aide (27/11/2026). */
+export async function notifieRecuperation(args: {
+  recipientId: string;
+  quoi: "invitation" | "demande";
+  nom: string | null;
+}): Promise<void> {
+  await pushRecuperation(prisma, args);
 }

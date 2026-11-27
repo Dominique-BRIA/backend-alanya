@@ -255,6 +255,11 @@ model User {
   /// avant de s'en servir. Posé une fois, effacé avec la sauvegarde.
   e2eeControleArchive   String?             @map("e2ee_controle_archive") @db.VarChar(128)
   e2eeDemandesCle       E2eeDemandeCle[]
+  /// Les contacts de récupération que J'AI choisis, et ceux qui m'ont choisi.
+  e2eeContactsChoisis   E2eeContactRecuperation[] @relation("ContactsChoisis")
+  e2eeContactDe         E2eeContactRecuperation[] @relation("ContactDe")
+  e2eeDemandesContacts  E2eeDemandeContacts[]
+  e2eeReponsesContact   E2eeReponseContact[]
 
   e2eeSerrures     E2eeSerrure[]
   e2eeArchive      E2eeArchiveBloc[]
@@ -3437,6 +3442,80 @@ model E2eeDemandeCle {
 
   @@index([userId, etat])
   @@map("e2ee_demandes_cle")
+}
+
+/// LES CONTACTS DE RÉCUPÉRATION (27/11/2026, chantier 2).
+///
+/// Troisième sortie de secours, après les 12 mots et le passage entre appareils :
+/// un secret dédié, posé comme serrure « contacts » de la sauvegarde, est
+/// partagé en 2 sur 3 (Shamir) entre trois contacts. Chaque part est scellée
+/// pour la CLÉ DE COMPTE du contact (elle survit à son changement de téléphone).
+///
+/// ⚠️ UNE PART SEULE NE DIT RIEN DU SECRET. Il en faut deux, et le secret n'est
+/// reconstitué que sur l'appareil qui demande — jamais chez un contact, jamais
+/// sur le serveur.
+model E2eeContactRecuperation {
+  id            String    @id @default(uuid()) @db.Uuid
+  ownerId       String    @map("proprietaire") @db.Uuid
+  owner         User      @relation("ContactsChoisis", fields: [ownerId], references: [id], onDelete: Cascade)
+  contactId     String    @map("contact") @db.Uuid
+  contact       User      @relation("ContactDe", fields: [contactId], references: [id], onDelete: Cascade)
+  /// Change à chaque nouveau partage : les parts d'avant n'ouvrent plus rien
+  /// (la serrure « contacts » est remplacée avec elles).
+  generation    Int
+  /// L'abscisse de la part (1, 2 ou 3).
+  indice        Int       @db.SmallInt
+  /// La part, scellée pour la clé de compte du contact (format des emballages).
+  part          String
+  /// La version de la clé de compte du contact utilisée pour sceller.
+  versionCompte Int       @map("version_compte")
+  /// `invite`, `accepte`, `refuse`.
+  etat          String    @default("invite") @db.VarChar(10)
+  creeLe        DateTime  @default(now()) @map("cree_le") @db.Timestamptz
+  repondLe      DateTime? @map("repond_le") @db.Timestamptz
+
+  @@unique([ownerId, contactId])
+  @@index([contactId, etat])
+  @@map("e2ee_contacts_recuperation")
+}
+
+/// Une demande d'aide aux contacts de récupération, depuis un appareil où la
+/// sauvegarde reste fermée.
+model E2eeDemandeContacts {
+  id          String               @id @default(uuid()) @db.Uuid
+  ownerId     String               @map("proprietaire") @db.Uuid
+  owner       User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  appareil    String               @db.VarChar(64)
+  /// Clé publique éphémère de l'appareil qui demande (format Signal, base64).
+  clePublique String               @map("cle_publique") @db.VarChar(64)
+  generation  Int
+  /// Les contacts sollicités : la limite par contact se compte sur eux.
+  sollicites  String[]             @db.Uuid
+  /// `ouverte`, `reconstituee`, `refusee`, `expiree`, `annulee`.
+  etat        String               @default("ouverte") @db.VarChar(12)
+  creeLe      DateTime             @default(now()) @map("cree_le") @db.Timestamptz
+  expireLe    DateTime             @map("expire_le") @db.Timestamptz
+  reponses    E2eeReponseContact[]
+
+  @@index([ownerId, etat])
+  @@map("e2ee_demandes_contacts")
+}
+
+/// La réponse d'un contact : son accord (avec sa part, rescellée pour l'appareil
+/// qui demande) ou son refus. L'enveloppe est effacée une fois le secret refait.
+model E2eeReponseContact {
+  id        String              @id @default(uuid()) @db.Uuid
+  demandeId String              @map("demande") @db.Uuid
+  demande   E2eeDemandeContacts @relation(fields: [demandeId], references: [id], onDelete: Cascade)
+  contactId String              @map("contact") @db.Uuid
+  contact   User                @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  accord    Boolean
+  indice    Int                 @db.SmallInt
+  enveloppe String?
+  creeLe    DateTime            @default(now()) @map("cree_le") @db.Timestamptz
+
+  @@unique([demandeId, contactId])
+  @@map("e2ee_reponses_contact")
 }
 
 model E2eeArchiveBloc {
