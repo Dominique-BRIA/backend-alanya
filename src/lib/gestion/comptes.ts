@@ -436,7 +436,8 @@ export async function creerCompte(brut: unknown, session: SessionAdmin) {
         emailVerified: !!c.email,
         passwordHash: await hashPassword(c.password),
         publicNumber: numero,
-        idRecuperation: c.email ? null : await genererIdRecuperationUnique(),
+        // Tout compte a son code de récupération (27/11/2026), adresse ou non.
+        idRecuperation: await genererIdRecuperationUnique(),
         idPays: c.idPays ?? null,
         typeCompte: 0,
         roleAdmin: role,

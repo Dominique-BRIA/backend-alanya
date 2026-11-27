@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { genererIdRecuperationUnique } from "@/lib/id-recuperation";
 import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
@@ -43,13 +44,19 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
   if (!user) return fail("Utilisateur introuvable", 404, "NOT_FOUND");
 
   /*
-   * `null` n'est pas une erreur : tout compte ouvert AVEC une adresse n'a pas
-   * d'identifiant, et c'est normal — son adresse suffit à la reprise. Le client
-   * affiche alors « aucun identifiant, votre adresse sert de recours » plutôt
-   * qu'un écran d'erreur pour une situation parfaitement saine.
+   * 🔴 TOUT COMPTE A SON CODE (27/11/2026, demande du user). Un compte ouvert
+   * avec une adresse avant cette date n'en avait pas : il en reçoit un ici, à
+   * la demande de son titulaire connecté — exactement comme un compte sans
+   * adresse lit le sien par cette même route.
    */
+  let idRecuperation = user.idRecuperation;
+  if (!idRecuperation) {
+    idRecuperation = await genererIdRecuperationUnique();
+    await prisma.user.update({ where: { id: userId }, data: { idRecuperation } });
+  }
+
   return ok({
-    idRecuperation: user.idRecuperation,
+    idRecuperation,
     // Permet au client de dire ce qui protège RÉELLEMENT ce compte, sans
     // second appel : identifiant seul, adresse seule, ou les deux.
     aAdresse: user.email !== null,
@@ -102,8 +109,19 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
     return fail("Mot de passe incorrect", 403, "BAD_PASSWORD");
   }
 
+  /*
+   * 🔴 UN COMPTE SANS CODE EN REÇOIT UN ICI (27/11/2026). Les comptes créés
+   * avec une adresse avant cette date n'en avaient pas : le mot de passe vient
+   * d'être prouvé, on le tire et on le montre.
+   */
+  let idRecuperation = user.idRecuperation;
+  if (!idRecuperation) {
+    idRecuperation = await genererIdRecuperationUnique();
+    await prisma.user.update({ where: { id: userId }, data: { idRecuperation } });
+  }
+
   return ok({
-    idRecuperation: user.idRecuperation,
+    idRecuperation,
     aAdresse: user.email !== null,
   });
 });
