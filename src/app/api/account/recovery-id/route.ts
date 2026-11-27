@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { genererIdRecuperationUnique } from "@/lib/id-recuperation";
 import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
@@ -102,8 +103,19 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
     return fail("Mot de passe incorrect", 403, "BAD_PASSWORD");
   }
 
+  /*
+   * 🔴 UN COMPTE SANS CODE EN REÇOIT UN ICI (27/11/2026). Les comptes créés
+   * avec une adresse avant cette date n'en avaient pas : le mot de passe vient
+   * d'être prouvé, on le tire et on le montre.
+   */
+  let idRecuperation = user.idRecuperation;
+  if (!idRecuperation) {
+    idRecuperation = await genererIdRecuperationUnique();
+    await prisma.user.update({ where: { id: userId }, data: { idRecuperation } });
+  }
+
   return ok({
-    idRecuperation: user.idRecuperation,
+    idRecuperation,
     aAdresse: user.email !== null,
   });
 });

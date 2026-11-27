@@ -6,6 +6,7 @@ import { verifySchema } from "@/lib/validation";
 import { verifyOtp } from "@/lib/otp";
 import { signSetupToken } from "@/lib/jwt";
 import { generateUniquePublicNumber } from "@/lib/publicNumber";
+import { genererIdRecuperationUnique } from "@/lib/id-recuperation";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const MAX_ATTEMPTS = 5;
@@ -49,22 +50,40 @@ export async function POST(req: NextRequest) {
     let user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       const publicNumber = await generateUniquePublicNumber();
+      /*
+       * 🔴 LE CODE DE RÉCUPÉRATION AUSSI, AVEC UNE ADRESSE (27/11/2026, demande
+       * du user). Il n'était tiré que pour une inscription sans adresse ; tout
+       * compte en a désormais un, montré une fois à la fin de l'inscription.
+       * Il double l'adresse : perdue ou fermée, le compte se reprend encore.
+       */
+      const idRecuperation = await genererIdRecuperationUnique();
       user = await prisma.user.create({
-        data: { email, emailVerified: true, publicNumber },
+        data: { email, emailVerified: true, publicNumber, idRecuperation },
       });
-    } else if (!user.emailVerified) {
+    } else if (!user.emailVerified || (!user.passwordHash && !user.idRecuperation)) {
+      // Inscription reprise avant la fin : le code manque encore, on le tire.
       user = await prisma.user.update({
         where: { id: user.id },
-        data: { emailVerified: true },
+        data: {
+          emailVerified: true,
+          ...(user.idRecuperation ? {} : { idRecuperation: await genererIdRecuperationUnique() }),
+        },
       });
     }
 
     const setupToken = signSetupToken(user.id);
+    const needsSetup = !user.passwordHash;
     return ok({
       message: "Email vérifié",
       setupToken,
       publicNumber: user.publicNumber,
-      needsSetup: !user.passwordHash,
+      needsSetup,
+      /*
+       * ⚠️ SEULEMENT TANT QUE L'INSCRIPTION N'EST PAS FINIE : c'est l'écran de
+       * fin qui le montre. Un compte déjà fait ne le rend jamais par cette
+       * route — il le relit dans ses réglages, mot de passe à l'appui.
+       */
+      ...(needsSetup ? { idRecuperation: user.idRecuperation } : {}),
     });
   } catch (err) {
     return handleError(err);
