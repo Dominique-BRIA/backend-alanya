@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { peutChiffrer } from "@/lib/e2ee-perimetre";
+import { champsSerrure } from "@/lib/e2ee-serrure";
 
 /**
  * LES SERRURES DE L'ARCHIVE.
@@ -47,7 +48,6 @@ const TYPES_PAR_APPAREIL = new Set(["trousseau"]);
  * ici, une serrure malformée ferait remonter une erreur 500 illisible au lieu
  * d'un refus qui explique.
  */
-const MAX = { sel: 64, iv: 32, cleEnveloppee: 128, algo: 20, parametres: 200 };
 
 export const GET = withAuth(async (_req: NextRequest, userId: string) => {
   const serrures = await prisma.e2eeSerrure.findMany({
@@ -77,7 +77,7 @@ export const GET = withAuth(async (_req: NextRequest, userId: string) => {
    */
   const moi = await prisma.user.findUnique({
     where: { id: userId },
-    select: { e2eeSauvegardeRefusee: true, motDePasseChangeLe: true },
+    select: { e2eeSauvegardeRefusee: true, motDePasseChangeLe: true, e2eeControleArchive: true },
   });
 
   return ok({
@@ -89,6 +89,8 @@ export const GET = withAuth(async (_req: NextRequest, userId: string) => {
      * jamais changé depuis l'ajout de la colonne, rien à éprouver.
      */
     motDePasseChangeLe: moi?.motDePasseChangeLe ?? null,
+    // Le bloc de contrôle (27/11/2026) : `null` tant qu'aucun appareil ne l'a posé.
+    controle: moi?.e2eeControleArchive ?? null,
   });
 });
 
@@ -144,11 +146,9 @@ export const PUT = withAuth(async (req: NextRequest, userId: string) => {
     return fail("Cette serrure ne se lie pas à un appareil", 400, "APPAREIL_INTERDIT");
   }
 
-  for (const champ of ["sel", "iv", "cleEnveloppee", "algo", "parametres"] as const) {
-    const v = r[champ];
-    if (typeof v !== "string" || v === "" || v.length > MAX[champ]) {
-      return fail(`« ${champ} » manquante ou trop longue`, 400, "BAD_BODY");
-    }
+  const champs = champsSerrure(r);
+  if ("manquant" in champs) {
+    return fail(`« ${champs.manquant} » manquante ou trop longue`, 400, "BAD_BODY");
   }
 
   /*
@@ -161,23 +161,8 @@ export const PUT = withAuth(async (req: NextRequest, userId: string) => {
    */
   const serrure = await prisma.e2eeSerrure.upsert({
     where: { userId_type_appareil: { userId, type, appareil } },
-    create: {
-      userId,
-      type,
-      appareil,
-      sel: r.sel as string,
-      iv: r.iv as string,
-      cleEnveloppee: r.cleEnveloppee as string,
-      algo: r.algo as string,
-      parametres: r.parametres as string,
-    },
-    update: {
-      sel: r.sel as string,
-      iv: r.iv as string,
-      cleEnveloppee: r.cleEnveloppee as string,
-      algo: r.algo as string,
-      parametres: r.parametres as string,
-    },
+    create: { userId, type, appareil, ...champs },
+    update: { ...champs },
     select: { type: true, appareil: true, updatedAt: true },
   });
 

@@ -145,7 +145,7 @@ async function appliquerNouveauMotDePasse(userId: string, motDePasseClair: strin
     where: { id: userId },
     // La date rend la serrure « mot de passe » de la sauvegarde reconnaissable
     // comme périmée (27/11/2026).
-    data: { passwordHash, motDePasseChangeLe: new Date() },
+    data: { passwordHash, motDePasseChangeLe: new Date(), motDePasseReinitialiseLe: new Date() },
   });
   await prisma.refreshToken.updateMany({
     where: { userId, revoked: false },

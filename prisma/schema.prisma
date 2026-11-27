@@ -246,6 +246,15 @@ model User {
   /// passe » posée AVANT est périmée : l'appareil qui a la clé la refait. Vide
   /// = jamais changé depuis l'ajout de la colonne.
   motDePasseChangeLe    DateTime?           @map("mot_de_passe_change_le") @db.Timestamptz
+  /// Dernière RÉINITIALISATION (« mot de passe oublié »), 27/11/2026. Dans les
+  /// sept jours qui suivent, un appareil ne reçoit la clé de la sauvegarde
+  /// qu'avec l'accord explicite d'un autre appareil du compte.
+  motDePasseReinitialiseLe DateTime?        @map("mot_de_passe_reinitialise_le") @db.Timestamptz
+  /// Le bloc de contrôle de la sauvegarde (27/11/2026) : un texte connu chiffré
+  /// par la clé maîtresse. Un appareil vérifie ainsi qu'une clé est LA bonne
+  /// avant de s'en servir. Posé une fois, effacé avec la sauvegarde.
+  e2eeControleArchive   String?             @map("e2ee_controle_archive") @db.VarChar(128)
+  e2eeDemandesCle       E2eeDemandeCle[]
 
   e2eeSerrures     E2eeSerrure[]
   e2eeArchive      E2eeArchiveBloc[]
@@ -3398,6 +3407,38 @@ model E2eeSerrure {
 /// ⚠️ DES BLOCS QUI S'AJOUTENT, PAS UN FICHIER QU'ON RÉÉCRIT. Réécrire
 /// l'archive entière à chaque message coûterait sa taille à chaque envoi, et
 /// une coupure au milieu la perdrait tout entière.
+/// LE PASSAGE DE LA CLÉ ENTRE LES APPAREILS D'UN COMPTE (27/11/2026).
+///
+/// Un appareil dont la sauvegarde reste fermée (serrure « mot de passe »
+/// périmée) dépose une clé publique éphémère ; un autre appareil du compte qui
+/// a la clé maîtresse la lui scelle (même format que les emballages de groupe),
+/// et le serveur ne garde l'enveloppe que jusqu'à ce qu'elle soit relue.
+///
+/// ⚠️ LE SERVEUR NE VOIT QUE DES CLÉS PUBLIQUES ET DU CHIFFRÉ.
+model E2eeDemandeCle {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("alanyaID") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// L'appareil qui demande (`Appareil.cookies_WebID`).
+  appareil    String    @db.VarChar(64)
+  /// Comment il se décrit (« Chrome sur Windows ») : montré à l'autre appareil.
+  libelle     String    @default("") @db.VarChar(120)
+  /// Clé publique éphémère, format Signal (33 octets), base64.
+  clePublique String    @map("cle_publique") @db.VarChar(64)
+  /// Le demandeur a prouvé le mot de passe ACTUEL en ouvrant la demande.
+  motDePasseVerifie Boolean @default(false) @map("mot_de_passe_verifie")
+  /// `ouverte`, `servie`, `livree`, `refusee`, `remplacee`, `expiree`.
+  etat        String    @default("ouverte") @db.VarChar(12)
+  /// La clé maîtresse scellée pour `clePublique`. Effacée dès qu'elle est relue.
+  enveloppe   String?
+  creeLe      DateTime  @default(now()) @map("cree_le") @db.Timestamptz
+  expireLe    DateTime  @map("expire_le") @db.Timestamptz
+  serviLe     DateTime? @map("servi_le") @db.Timestamptz
+
+  @@index([userId, etat])
+  @@map("e2ee_demandes_cle")
+}
+
 model E2eeArchiveBloc {
   id     String @id @default(uuid()) @db.Uuid
   userId String @map("alanyaID") @db.Uuid

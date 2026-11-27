@@ -258,8 +258,10 @@ export const DELETE = withAuth(async (_req: NextRequest, userId: string) => {
     prisma.e2eeSerrure.deleteMany({ where: { userId } }),
     prisma.user.update({
       where: { id: userId },
-      data: { e2eeSauvegardeRefusee: true },
+      // Le bloc de contrôle part avec la clé qu'il vérifiait (27/11/2026).
+      data: { e2eeSauvegardeRefusee: true, e2eeControleArchive: null },
     }),
+    prisma.e2eeDemandeCle.deleteMany({ where: { userId } }),
 
   ]);
 

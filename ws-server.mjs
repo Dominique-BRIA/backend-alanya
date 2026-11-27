@@ -1901,6 +1901,28 @@ async function ejecteLesAppareilsFermes() {
   }
 }
 
+/**
+ * SIGNAUX DE LA SAUVEGARDE ENTRE LES APPAREILS D'UN COMPTE (27/11/2026).
+ *
+ * L'API ne peut pas joindre ce serveur ; ce sont les clients qui relaient,
+ * comme pour `session_revoked`. Rien de secret ne passe ici : seulement « va
+ * voir », que l'appareil vérifie ensuite auprès de l'API.
+ *
+ *  - `demande_cle` : un appareil attend la clé de la sauvegarde ;
+ *  - `demande_cle_traitee` : un appareil l'a servie ou refusée ;
+ *  - `serrure_perimee` : le mot de passe a changé sans que la serrure suive.
+ *
+ * ⚠️ BORNÉ AU COMPTE DE LA SOCKET, et à une liste fermée de mots.
+ */
+const SIGNAUX_SAUVEGARDE = new Set(["demande_cle", "demande_cle_traitee", "serrure_perimee"]);
+
+function handleSignalSauvegarde(ws, msg) {
+  const quoi = typeof msg.quoi === "string" ? msg.quoi : "";
+  if (!ws.userId || !SIGNAUX_SAUVEGARDE.has(quoi)) return;
+  const id = typeof msg.id === "string" ? msg.id.slice(0, 64) : undefined;
+  sendTo(ws.userId, { type: "e2ee_sauvegarde", quoi, ...(id ? { id } : {}) });
+}
+
 async function handleSessionRevoked(ws, msg) {
   const deviceId = typeof msg.deviceId === "string" ? msg.deviceId.trim() : "";
   if (!deviceId) return;
@@ -5913,6 +5935,7 @@ wss.on("connection", (ws, req) => {
       else if (msg.type === "typing") await handleTyping(ws, msg);
       else if (msg.type === "recording") await handleRecording(ws, msg);
       else if (msg.type === "session_revoked") await handleSessionRevoked(ws, msg);
+      else if (msg.type === "e2ee_sauvegarde") handleSignalSauvegarde(ws, msg);
       else if (msg.type === "reaction") await handleReaction(ws, msg);
       else if (msg.type === "call_ring") await handleCallRing(ws, msg);
       else if (msg.type === "call_signal") await handleCallSignal(ws, msg);
