@@ -48,10 +48,20 @@ export const PATCH = withAuth(async (req: NextRequest, userId: string) => {
       ? await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } })
       : null;
 
+  /*
+   * 🐛 « ON NE PEUT PAS CHANGER SON PROPRE NOM » (user, 27/11/2026). Le nom
+   * affiché est `nom` d'abord, `pseudo` ensuite (`nomAffichage`). Les clients
+   * ne changent que `pseudo` : chez un compte qui a un `nom` — posé à
+   * l'inscription, ou par son entreprise —, le changement était enregistré
+   * mais jamais visible, et la réponse rendait l'ancien nom.
+   *
+   * Décision du user : le nom choisi dans ses réglages devient le nom affiché
+   * pour TOUS les comptes, agents compris. `nom` suit donc `pseudo`.
+   */
   const user = await prisma.user.update({
     where: { id: userId },
     data: {
-      ...(data.pseudo !== undefined && { pseudo: data.pseudo }),
+      ...(data.pseudo !== undefined && { pseudo: data.pseudo, nom: data.pseudo }),
       ...(data.avatarUrl !== undefined && { avatarUrl: avatarStockage(data.avatarUrl) }),
       ...(data.statusMsg !== undefined && { statusMsg: data.statusMsg }),
       ...(data.idPays !== undefined && { idPays: data.idPays }),
