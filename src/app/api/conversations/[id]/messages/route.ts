@@ -31,7 +31,7 @@ export const GET = withAuth(async (req: NextRequest, userId: string, ctx) => {
     where: { convId_userId: { convId, userId } },
     data: { unreadCount: 0 },
     // Ajouté alors que l'historique était caché aux nouveaux (01/11/2026).
-    select: { historiqueDepuis: true },
+    select: { historiqueDepuis: true, effaceLe: true },
   });
 
   const cursor = req.nextUrl.searchParams.get("cursor");
@@ -68,6 +68,9 @@ export const GET = withAuth(async (req: NextRequest, userId: string, ctx) => {
       ...(blockedIds.length > 0 ? { senderId: { notIn: blockedIds } } : {}),
       // L'historique d'avant son arrivée, caché par le groupe (01/11/2026).
       ...(lecteur.historiqueDepuis ? { createdAt: { gte: lecteur.historiqueDepuis } } : {}),
+      // La conversation supprimée POUR MOI (27/11/2026) : rien d'avant. Un
+      // `AND` pour ne pas écraser la borne de l'historique ci-dessus.
+      ...(lecteur.effaceLe ? { AND: [{ createdAt: { gt: lecteur.effaceLe } }] } : {}),
     },
     orderBy: { createdAt: "desc" },
     take: limit + 1,

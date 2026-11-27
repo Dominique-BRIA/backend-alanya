@@ -28,10 +28,17 @@ export const GET = withAuth(
       ),
     ];
 
+    // La conversation supprimée pour moi (27/11/2026) : rien d'avant.
+    const moi = await prisma.participant.findUnique({
+      where: { convId_userId: { convId, userId } },
+      select: { effaceLe: true },
+    });
+
     const messages = await prisma.message.findMany({
       where: {
         convId,
         deletedAt: null,
+        ...(moi?.effaceLe ? { createdAt: { gt: moi.effaceLe } } : {}),
         content: { contains: q, mode: "insensitive" },
         hides: { none: { userId } },
         ...(blockedIds.length > 0 ? { senderId: { notIn: blockedIds } } : {}),

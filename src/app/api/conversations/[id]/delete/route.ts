@@ -18,20 +18,22 @@ export const DELETE = withAuth(async (_req: NextRequest, userId: string, ctx) =>
     return fail("Conversation introuvable", 404, "NOT_FOUND");
   }
 
-  // Supprime les messages et leurs médias
-  await prisma.mediaFile.deleteMany({ where: { message: { convId } } });
-  await prisma.messageHide.deleteMany({ where: { message: { convId } } });
-  await prisma.message.deleteMany({ where: { convId } });
-
-  // Supprime les participants
-  await prisma.participant.deleteMany({ where: { convId } });
-
-  // Supprime la conversation
-  await prisma.conversation.delete({ where: { id: convId } });
-
-  // La conversation n'existe plus : ses copies en cache non plus. Sans cela,
-  // elles survivraient jusqu'à expiration et le serveur temps réel croirait
-  // encore diffuser vers des membres d'un fil disparu.
+  /*
+   * 🐛 « QUAND UNE PERSONNE SUPPRIME LA CONVERSATION, ELLE EST SUPPRIMÉE DES
+   * DEUX CÔTÉS » (user, 27/11/2026). Cette route effaçait messages, médias,
+   * membres et conversation POUR TOUT LE MONDE : l'autre perdait tout, sans
+   * l'avoir demandé.
+   *
+   * 🔴 DÉSORMAIS, POUR MOI SEUL, comme WhatsApp. On pose sur MA ligne la date
+   * d'effacement : les messages d'avant ne me sont plus servis (liste des
+   * messages, recherche), la conversation sort de ma liste, et elle y revient
+   * au prochain message, avec ce seul message. L'autre garde tout. Rien n'est
+   * détruit ; je reste membre d'un groupe (le quitter est un autre geste).
+   */
+  await prisma.participant.update({
+    where: { convId_userId: { convId, userId } },
+    data: { effaceLe: new Date(), unreadCount: 0, isPinned: 0 },
+  });
   await invaliderConversation(convId);
 
   return ok({ message: "Conversation supprimée", id: convId });

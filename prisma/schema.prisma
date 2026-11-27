@@ -1186,6 +1186,10 @@ model Participant {
   sourdineJusqua DateTime? @map("sourdine_jusqu_a") @db.Timestamptz
   /// En groupe : notifié seulement quand on le mentionne.
   mentionsSeulement Boolean @default(false) @map("mentions_seulement")
+  /// « Supprimer la conversation », pour moi seul (27/11/2026) : avant cette
+  /// date, je ne revois plus aucun message ; la conversation sort de ma liste
+  /// jusqu'au prochain. Voir prisma/manual/2026-11_conversation_effacee_pour_moi.sql.
+  effaceLe DateTime? @map("efface_le") @db.Timestamptz
 
   @@unique([convId, userId])
   @@index([userId])
