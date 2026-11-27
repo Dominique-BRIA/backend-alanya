@@ -3,11 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { revokeOtherSessions } from "@/modules/auth/tokens";
 
 // POST /api/account/password — change le mot de passe de l'utilisateur connecté.
 // Body { currentPassword, newPassword }. Vérifie l'ancien mot de passe.
 export const POST = withAuth(async (req: NextRequest, userId: string) => {
-  const { currentPassword, newPassword } = await req.json();
+  const { currentPassword, newPassword, deconnecterAutres, appareilCourant } = await req.json();
 
   if (typeof currentPassword !== "string" || currentPassword.length === 0) {
     return fail("Mot de passe actuel requis", 400, "MISSING_CURRENT");
@@ -44,5 +45,17 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
     data: { passwordHash: newHash },
   });
 
-  return ok({ message: "Mot de passe modifié" });
+  /*
+   * « DÉCONNECTER MES AUTRES APPAREILS » (27/11/2026). Changer son mot de passe
+   * parce qu'on le croit volé laissait ouvertes les sessions déjà connectées :
+   * le changement ne révoquait rien (la réinitialisation par courriel, elle,
+   * révoque tout). Facultatif, et l'appareil qui fait la demande reste
+   * connecté — il doit dire qui il est, sinon on ne coupe rien.
+   */
+  const sessionsRevoquees =
+    deconnecterAutres === true && typeof appareilCourant === "string" && appareilCourant.length > 0
+      ? await revokeOtherSessions(userId, appareilCourant)
+      : 0;
+
+  return ok({ message: "Mot de passe modifié", sessionsRevoquees });
 });

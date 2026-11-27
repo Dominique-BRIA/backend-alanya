@@ -168,6 +168,26 @@ export async function revokeDeviceSessions(
   return count;
 }
 
+/**
+ * Révoque TOUTES les sessions du compte, sauf celles de l'appareil [garder]
+ * (27/11/2026, « déconnecter mes autres appareils » au changement de mot de
+ * passe). Les sessions sans appareil connu partent aussi : on ne peut pas les
+ * rattacher à celui qui fait la demande.
+ *
+ * @returns le nombre de sessions révoquées.
+ */
+export async function revokeOtherSessions(userId: string, garder: string): Promise<number> {
+  const { count } = await prisma.refreshToken.updateMany({
+    where: {
+      userId,
+      revoked: false,
+      OR: [{ deviceId: null }, { deviceId: { not: garder } }],
+    },
+    data: { revoked: true, revokedReason: RAISON_REVOCATION },
+  });
+  return count;
+}
+
 // Vérifie un refresh token (signature + présence en base + non révoqué + non expiré),
 // puis effectue une rotation : l'ancien est révoqué et un nouveau couple est émis.
 export async function rotateRefreshToken(refreshToken: string): Promise<TokenPair> {
