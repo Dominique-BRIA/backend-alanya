@@ -242,6 +242,10 @@ model User {
   /// ranger localement le ferait oublier au premier navigateur neuf — c'est-
   /// à-dire précisément quand la réactivation silencieuse se produirait.
   e2eeSauvegardeRefusee Boolean             @default(false) @map("e2ee_sauvegarde_refusee")
+  /// Dernier changement du mot de passe (27/11/2026). Une serrure « mot de
+  /// passe » posée AVANT est périmée : l'appareil qui a la clé la refait. Vide
+  /// = jamais changé depuis l'ajout de la colonne.
+  motDePasseChangeLe    DateTime?           @map("mot_de_passe_change_le") @db.Timestamptz
 
   e2eeSerrures     E2eeSerrure[]
   e2eeArchive      E2eeArchiveBloc[]

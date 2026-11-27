@@ -8,7 +8,8 @@ import { revokeOtherSessions } from "@/modules/auth/tokens";
 // POST /api/account/password — change le mot de passe de l'utilisateur connecté.
 // Body { currentPassword, newPassword }. Vérifie l'ancien mot de passe.
 export const POST = withAuth(async (req: NextRequest, userId: string) => {
-  const { currentPassword, newPassword, deconnecterAutres, appareilCourant } = await req.json();
+  const { currentPassword, newPassword, deconnecterAutres, appareilCourant, jetonCourant } =
+    await req.json();
 
   if (typeof currentPassword !== "string" || currentPassword.length === 0) {
     return fail("Mot de passe actuel requis", 400, "MISSING_CURRENT");
@@ -42,7 +43,8 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
   const newHash = await hashPassword(newPassword);
   await prisma.user.update({
     where: { id: userId },
-    data: { passwordHash: newHash },
+    // La date rend une serrure « mot de passe » antérieure reconnaissable.
+    data: { passwordHash: newHash, motDePasseChangeLe: new Date() },
   });
 
   /*
@@ -52,10 +54,20 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
    * révoque tout). Facultatif, et l'appareil qui fait la demande reste
    * connecté — il doit dire qui il est, sinon on ne coupe rien.
    */
-  const sessionsRevoquees =
+  const revocation =
     deconnecterAutres === true && typeof appareilCourant === "string" && appareilCourant.length > 0
-      ? await revokeOtherSessions(userId, appareilCourant)
-      : 0;
+      ? await revokeOtherSessions(
+          userId,
+          appareilCourant,
+          typeof jetonCourant === "string" && jetonCourant.length > 0 ? jetonCourant : null,
+        )
+      : { count: 0, appareils: [] };
 
-  return ok({ message: "Mot de passe modifié", sessionsRevoquees });
+  return ok({
+    message: "Mot de passe modifié",
+    sessionsRevoquees: revocation.count,
+    // À annoncer au temps réel par le client : la socket d'un appareil révoqué
+    // resterait ouverte, sinon, jusqu'à ce qu'il se reconnecte.
+    appareilsRevoques: revocation.appareils,
+  });
 });

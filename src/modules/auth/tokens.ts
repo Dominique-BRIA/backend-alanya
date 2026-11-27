@@ -170,22 +170,43 @@ export async function revokeDeviceSessions(
 
 /**
  * Révoque TOUTES les sessions du compte, sauf celles de l'appareil [garder]
- * (27/11/2026, « déconnecter mes autres appareils » au changement de mot de
- * passe). Les sessions sans appareil connu partent aussi : on ne peut pas les
- * rattacher à celui qui fait la demande.
+ * et celle du jeton [jetonCourant] (27/11/2026, « déconnecter mes autres
+ * appareils » au changement de mot de passe).
  *
- * @returns le nombre de sessions révoquées.
+ * 🐛 LE JETON COURANT EST GARDÉ À PART : une session ouverte avant qu'on
+ * enregistre l'appareil n'a pas de `deviceId`, et un navigateur peut avoir
+ * régénéré le sien. Garder « ce qui porte cet identifiant » seulement aurait
+ * déconnecté l'appareil qu'on tient en main.
+ *
+ * ⚠️ TRIÉ EN JAVASCRIPT, PAS EN SQL : `deviceId <> x` écarte les NULL (logique
+ * à trois valeurs), et un `NOT (… OR …)` les garderait à tort.
+ *
+ * @returns le nombre de sessions révoquées et les appareils visés — à annoncer
+ *   au serveur temps réel par le client (`session_revoked`), que l'API ne peut
+ *   pas joindre elle-même.
  */
-export async function revokeOtherSessions(userId: string, garder: string): Promise<number> {
+export async function revokeOtherSessions(
+  userId: string,
+  garder: string,
+  jetonCourant?: string | null,
+): Promise<{ count: number; appareils: string[] }> {
+  const empreinte = jetonCourant ? sha256(jetonCourant) : null;
+  const actives = await prisma.refreshToken.findMany({
+    where: { userId, revoked: false },
+    select: { id: true, deviceId: true, tokenHash: true },
+  });
+  const visees = actives.filter(
+    (t) => t.deviceId !== garder && (empreinte === null || t.tokenHash !== empreinte),
+  );
+  if (visees.length === 0) return { count: 0, appareils: [] };
   const { count } = await prisma.refreshToken.updateMany({
-    where: {
-      userId,
-      revoked: false,
-      OR: [{ deviceId: null }, { deviceId: { not: garder } }],
-    },
+    where: { id: { in: visees.map((t) => t.id) }, revoked: false },
     data: { revoked: true, revokedReason: RAISON_REVOCATION },
   });
-  return count;
+  const appareils = [
+    ...new Set(visees.map((t) => t.deviceId).filter((d): d is string => !!d)),
+  ];
+  return { count, appareils };
 }
 
 // Vérifie un refresh token (signature + présence en base + non révoqué + non expiré),

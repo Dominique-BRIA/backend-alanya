@@ -77,10 +77,19 @@ export const GET = withAuth(async (_req: NextRequest, userId: string) => {
    */
   const moi = await prisma.user.findUnique({
     where: { id: userId },
-    select: { e2eeSauvegardeRefusee: true },
+    select: { e2eeSauvegardeRefusee: true, motDePasseChangeLe: true },
   });
 
-  return ok({ serrures, refusee: moi?.e2eeSauvegardeRefusee === true });
+  return ok({
+    serrures,
+    refusee: moi?.e2eeSauvegardeRefusee === true,
+    /*
+     * Le dernier changement du mot de passe (27/11/2026) : une serrure
+     * « mot de passe » dont `updatedAt` est plus ancien est périmée. `null` :
+     * jamais changé depuis l'ajout de la colonne, rien à éprouver.
+     */
+    motDePasseChangeLe: moi?.motDePasseChangeLe ?? null,
+  });
 });
 
 export const PUT = withAuth(async (req: NextRequest, userId: string) => {
