@@ -24,7 +24,7 @@ import { champsSerrure } from "@/lib/e2ee-serrure";
  */
 
 /** Les seuls types admis. Tout le reste est refusé. */
-const TYPES = new Set(["trousseau", "motdepasse", "recuperation", "contacts"]);
+const TYPES = new Set(["trousseau", "motdepasse", "recuperation", "contacts", "code"]);
 
 /**
  * Les types liés à UN APPAREIL.

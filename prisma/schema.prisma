@@ -3347,7 +3347,8 @@ model E2eeSerrure {
   userId String @map("alanyaID") @db.Uuid
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  /// `trousseau`, `motdepasse` ou `recuperation`.
+  /// `trousseau`, `motdepasse`, `recuperation` (12 mots), `contacts` ou `code`
+  /// (le code de récupération du compte, 28/11/2026).
   ///
   /// ⚠️ DEUX RÈGLES D'UNICITÉ, ET NON UNE SEULE — voir `appareil` ci-dessous.
   /// `motdepasse` et `recuperation` valent pour toute la personne : une seule
