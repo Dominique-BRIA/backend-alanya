@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { rateLimit } from "@/lib/rate-limit";
+import { nomAffichage } from "@/lib/display-name.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -52,9 +53,21 @@ export const GET = withAuth(async (_req: NextRequest, userId: string, ctx) => {
       })
     : null;
 
+  /*
+   * ⚠️ `nomAffichage` ET RIEN D'AUTRE. Cette ligne lisait `u.pseudo ?? u.nom`,
+   * soit les deux colonnes DANS L'ORDRE INVERSE du reste du serveur : le nom
+   * affiché est `nom` d'abord, `pseudo` en repli. Tant que la modification du
+   * profil n'écrivait que `pseudo` (corrigé le 27/11/2026), un compte pouvait
+   * porter deux noms, et cette empreinte-ci rendait l'autre — celui que
+   * personne ne voit ailleurs. Sur une pièce qui sert à dire QUI a fait sortir
+   * un document sensible, c'est la seule erreur qui compte vraiment.
+   *
+   * Au passage, `??` ne retenait que `null` : un `pseudo` vide rendait un nom
+   * vide. `nomAffichage` élague, et retombe sur l'Alanya ID.
+   */
   const personne = (u: { publicNumber: string; pseudo: string | null; nom: string | null }) => ({
     alanyaId: u.publicNumber,
-    nom: u.pseudo ?? u.nom ?? null,
+    nom: nomAffichage(u),
   });
 
   return ok({
