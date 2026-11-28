@@ -1,3 +1,4 @@
+import { trouverParCode } from "@/lib/id-recuperation-compte";
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
 import { prisma } from "@/lib/prisma";
@@ -223,14 +224,7 @@ export async function POST(req: NextRequest) {
         identifiant.length === LONGUEUR_ID_RECUPERATION && numero.length > 0;
 
       const compte = formeValide
-        ? await prisma.user.findFirst({
-            // LES DEUX doivent désigner le MÊME compte. `findFirst` et non
-            // `findUnique` : `idRecuperation` est unique, mais la requête porte
-            // ici sur deux colonnes, et Prisma n'accepte pas un `findUnique`
-            // hors d'une clé déclarée.
-            where: { idRecuperation: identifiant, publicNumber: numero },
-            select: { id: true },
-          })
+        ? await trouverParCode(identifiant, numero)
         : null;
       /*
        * ⚠️ UN SEUL MESSAGE, QUEL QUE SOIT L'ÉLÉMENT FAUTIF.

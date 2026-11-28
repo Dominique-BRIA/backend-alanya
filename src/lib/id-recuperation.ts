@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { prisma } from "./prisma";
 
@@ -85,6 +86,52 @@ function tirage(): string {
  * de laisser la contrainte d'unicité échouer à l'insertion, ce qui rendrait
  * l'erreur illisible pour l'appelant.
  */
+/**
+ * Un code neuf, tiré au sort (28/11/2026). Plus besoin de vérifier qu'il est
+ * unique : on ne cherche plus un compte PAR son code, mais par son Alanya ID,
+ * puis on compare le code à l'empreinte.
+ */
+export function tirerIdRecuperation(): string {
+  return tirage();
+}
+
+/** L'empreinte (bcrypt) d'un code : c'est elle, et elle seule, qui se range. */
+export async function empreinteIdRecuperation(code: string): Promise<string> {
+  return bcrypt.hash(normaliserIdRecuperation(code), 10);
+}
+
+/**
+ * Le code saisi est-il celui de ce compte ? L'empreinte d'abord ; à défaut, le
+ * code d'avant, encore en clair (comparaison à temps constant).
+ */
+export async function codeRecuperationCorrect(
+  saisie: string,
+  compte: { idRecuperation: string | null; idRecuperationEmpreinte: string | null },
+): Promise<boolean> {
+  const code = normaliserIdRecuperation(saisie);
+  if (code.length !== LONGUEUR_ID_RECUPERATION) return false;
+  if (compte.idRecuperationEmpreinte) return bcrypt.compare(code, compte.idRecuperationEmpreinte);
+  if (compte.idRecuperation) {
+    const a = Buffer.from(code);
+    const b = Buffer.from(compte.idRecuperation);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  return false;
+}
+
+/**
+ * Tire un code neuf pour ce compte, n'en range que l'empreinte, efface l'ancien
+ * (en clair ou non) et rend le code en clair — UNE fois, pour l'écran.
+ */
+export async function nouveauCodeRecuperation(userId: string): Promise<string> {
+  const code = tirage();
+  await prisma.user.update({
+    where: { id: userId },
+    data: { idRecuperation: null, idRecuperationEmpreinte: await empreinteIdRecuperation(code) },
+  });
+  return code;
+}
+
 export async function genererIdRecuperationUnique(maxTentatives = 12): Promise<string> {
   for (let i = 0; i < maxTentatives; i++) {
     const candidat = tirage();

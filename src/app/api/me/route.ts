@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
        * d'afficher l'entrée « Voir mon identifiant » ou, à l'inverse,
        * « Ajouter une adresse ».
        */
-      aIdRecuperation: user.idRecuperation !== null,
+      aIdRecuperation: user.idRecuperation !== null || user.idRecuperationEmpreinte !== null,
       publicNumber: user.publicNumber,
       pseudo: nomAffichage(user),
       avatarUrl: avatarPublicUrl(user.avatarUrl ?? null),

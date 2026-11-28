@@ -6,7 +6,7 @@ import { verifySchema } from "@/lib/validation";
 import { verifyOtp } from "@/lib/otp";
 import { signSetupToken } from "@/lib/jwt";
 import { generateUniquePublicNumber } from "@/lib/publicNumber";
-import { genererIdRecuperationUnique } from "@/lib/id-recuperation";
+import { empreinteIdRecuperation, tirerIdRecuperation } from "@/lib/id-recuperation";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const MAX_ATTEMPTS = 5;
@@ -48,6 +48,7 @@ export async function POST(req: NextRequest) {
 
     // Crée l'utilisateur s'il n'existe pas, en générant son numéro public.
     let user = await prisma.user.findUnique({ where: { email } });
+    let codeNeuf: string | null = null;
     if (!user) {
       const publicNumber = await generateUniquePublicNumber();
       /*
@@ -56,17 +57,27 @@ export async function POST(req: NextRequest) {
        * compte en a désormais un, montré une fois à la fin de l'inscription.
        * Il double l'adresse : perdue ou fermée, le compte se reprend encore.
        */
-      const idRecuperation = await genererIdRecuperationUnique();
+      // Rangé haché (28/11/2026) : il ouvre aussi la sauvegarde.
+      codeNeuf = tirerIdRecuperation();
       user = await prisma.user.create({
-        data: { email, emailVerified: true, publicNumber, idRecuperation },
+        data: {
+          email,
+          emailVerified: true,
+          publicNumber,
+          idRecuperationEmpreinte: await empreinteIdRecuperation(codeNeuf),
+        },
       });
-    } else if (!user.emailVerified || (!user.passwordHash && !user.idRecuperation)) {
-      // Inscription reprise avant la fin : le code manque encore, on le tire.
+    } else if (!user.emailVerified || !user.passwordHash) {
+      // Inscription reprise avant la fin : le code n'a jamais été montré
+      // jusqu'au bout — on en tire un neuf, que l'écran de fin montrera.
+      codeNeuf = user.passwordHash ? null : tirerIdRecuperation();
       user = await prisma.user.update({
         where: { id: user.id },
         data: {
           emailVerified: true,
-          ...(user.idRecuperation ? {} : { idRecuperation: await genererIdRecuperationUnique() }),
+          ...(codeNeuf
+            ? { idRecuperation: null, idRecuperationEmpreinte: await empreinteIdRecuperation(codeNeuf) }
+            : {}),
         },
       });
     }
@@ -83,7 +94,7 @@ export async function POST(req: NextRequest) {
        * fin qui le montre. Un compte déjà fait ne le rend jamais par cette
        * route — il le relit dans ses réglages, mot de passe à l'appui.
        */
-      ...(needsSetup ? { idRecuperation: user.idRecuperation } : {}),
+      ...(needsSetup && codeNeuf ? { idRecuperation: codeNeuf } : {}),
     });
   } catch (err) {
     return handleError(err);

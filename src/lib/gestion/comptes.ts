@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { generateUniquePublicNumber } from "@/lib/publicNumber";
-import { genererIdRecuperationUnique } from "@/lib/id-recuperation";
+import { empreinteIdRecuperation, tirerIdRecuperation } from "@/lib/id-recuperation";
 import { ALANYA_ID_REGEX } from "@/lib/validation";
 import { invaliderProfil } from "@/lib/cache-redis.mjs";
 import { RAISON_REVOCATION } from "@/lib/sessions";
@@ -437,7 +437,9 @@ export async function creerCompte(brut: unknown, session: SessionAdmin) {
         passwordHash: await hashPassword(c.password),
         publicNumber: numero,
         // Tout compte a son code de récupération (27/11/2026), adresse ou non.
-        idRecuperation: await genererIdRecuperationUnique(),
+        // Haché (28/11/2026) ; le titulaire en génère un qu'il verra, dans
+        // ses réglages.
+        idRecuperationEmpreinte: await empreinteIdRecuperation(tirerIdRecuperation()),
         idPays: c.idPays ?? null,
         typeCompte: 0,
         roleAdmin: role,

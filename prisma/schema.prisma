@@ -49,6 +49,12 @@ model User {
   /// Forme : 10 symboles de l'alphabet de Crockford, majuscules, sans
   /// séparateur — voir `src/lib/id-recuperation.ts`, qui la tient.
   idRecuperation String?  @unique @map("idRecuperation") @db.VarChar(10)
+  /// L'EMPREINTE du code de récupération (bcrypt), 28/11/2026. Le code ouvre
+  /// désormais AUSSI la sauvegarde des messages : il ne se garde plus en clair.
+  /// `idRecuperation` (en clair) ne subsiste que pour les codes d'avant, le
+  /// temps qu'un appareil les relie à la sauvegarde ; il est alors haché ici
+  /// et effacé.
+  idRecuperationEmpreinte String? @map("id_recuperation_empreinte") @db.VarChar(100)
   passwordHash   String?  @map("password") @db.VarChar(255)
   /// VarChar(20) depuis le 30/07/2026, pour suivre le référentiel équipe.
   /// L'unicité est CONSERVÉE, contrairement à leur fichier : sans elle, deux
