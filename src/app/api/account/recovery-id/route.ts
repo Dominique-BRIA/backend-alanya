@@ -5,6 +5,7 @@ import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { verifyPassword } from "@/lib/password";
+import { sendRecoveryCodeEmail } from "@/lib/mailer";
 import { z } from "zod";
 
 /**
@@ -65,7 +66,7 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { email: true, passwordHash: true },
+    select: { email: true, passwordHash: true, publicNumber: true },
   });
   if (!user) return fail("Utilisateur introuvable", 404, "NOT_FOUND");
 
@@ -76,7 +77,16 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
   }
 
   const idRecuperation = await nouveauCodeRecuperation(userId);
-  return ok({ idRecuperation, aAdresse: user.email !== null });
+  // Le nouveau code part aussi par courriel (28/11/2026) : sans cela, la boîte
+  // garderait l'ancien, qui ne marche plus. En fond, comme à l'inscription.
+  if (user.email) {
+    void sendRecoveryCodeEmail(user.email, idRecuperation, {
+      alanyaId: user.publicNumber,
+      nouveau: true,
+      langue: req.headers.get("accept-language"),
+    });
+  }
+  return ok({ idRecuperation, aAdresse: user.email !== null, envoyeParCourriel: user.email !== null });
 });
 
 /**

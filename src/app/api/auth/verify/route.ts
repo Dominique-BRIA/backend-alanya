@@ -8,6 +8,7 @@ import { signSetupToken } from "@/lib/jwt";
 import { generateUniquePublicNumber } from "@/lib/publicNumber";
 import { empreinteIdRecuperation, tirerIdRecuperation } from "@/lib/id-recuperation";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { sendRecoveryCodeEmail } from "@/lib/mailer";
 
 const MAX_ATTEMPTS = 5;
 
@@ -84,6 +85,18 @@ export async function POST(req: NextRequest) {
 
     const setupToken = signSetupToken(user.id);
     const needsSetup = !user.passwordHash;
+    /*
+     * 🔴 LE CODE PART AUSSI PAR COURRIEL (décision du user, 28/11/2026 : « ce
+     * sera un moyen de garder leur code »). EN FOND : l'inscription n'attend
+     * pas le fournisseur, et un envoi perdu ne la fait pas échouer — l'écran
+     * de fin montre le code de toute façon.
+     */
+    if (needsSetup && codeNeuf && user.email) {
+      void sendRecoveryCodeEmail(user.email, codeNeuf, {
+        alanyaId: user.publicNumber,
+        langue: req.headers.get("accept-language"),
+      });
+    }
     return ok({
       message: "Email vérifié",
       setupToken,

@@ -37,6 +37,7 @@ export const VOIE_DU_MOTIF = {
   INSCRIPTION: "postmark",
   MOT_DE_PASSE: "postmark",
   CREATION_AGENT: "postmark",
+  CODE_RECUPERATION: "postmark",
   CHANGEMENT_ADRESSE: "bird",
   DOUBLE_AUTH: "bird",
   VALIDATION_CONTACT: "bird",
