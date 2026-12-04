@@ -226,7 +226,13 @@ fi
 # migration ne se défait pas : c'est la seule marche arrière qui existe.
 etape "5/10  Sauvegarde de la base"
 
-URL_BASE="$(grep -E '^\s*DATABASE_URL\s*=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+# ⚠️ LA BASE EN DIRECT, JAMAIS À TRAVERS PgBouncer (04/12/2026). Depuis que la
+# base vit sur son propre serveur, l'application passe par PgBouncer en mode
+# transaction : `pg_dump` et les migrations, qui posent des réglages de
+# session, n'y ont pas leur place. DATABASE_URL_DIRECTE désigne PostgreSQL
+# lui-même ; à défaut, DATABASE_URL (base locale d'avant).
+URL_BASE="$(grep -E '^\s*DATABASE_URL_DIRECTE\s*=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+[ -n "$URL_BASE" ] || URL_BASE="$(grep -E '^\s*DATABASE_URL\s*=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
 [ -n "$URL_BASE" ] || echec "DATABASE_URL introuvable dans .env."
 
 mkdir -p "$DOSSIER_SAUVEGARDES"
@@ -379,4 +385,4 @@ jaune "Revenir en arrière (code seulement, PAS les migrations) :"
 echo "    git reset --hard $AVANT && npm run build && pm2 restart $PROC_API $PROC_WS"
 echo
 jaune "Restaurer la base :"
-echo "    gunzip -c $FICHIER_SAUVEGARDE | psql \"\$DATABASE_URL\""
+echo "    gunzip -c $FICHIER_SAUVEGARDE | psql \"<DATABASE_URL_DIRECTE, ou DATABASE_URL>\""
