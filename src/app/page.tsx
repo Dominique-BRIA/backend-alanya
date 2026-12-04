@@ -20,6 +20,10 @@ import styles from "./accueil.module.css";
  *
  * Aucun nom de technologie ni de fournisseur dans le texte visible : règle du
  * user (18/11/2026).
+ *
+ * ⚠️ PAS AFFICHÉE POUR L'INSTANT : depuis le 04/12/2026, `next.config.ts`
+ * redirige la racine vers `/webapp/` (choix du user). Retirer cette
+ * redirection la remet en service telle quelle.
  */
 
 const ORIGINE = "https://alanyavox.com";

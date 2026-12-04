@@ -54,6 +54,17 @@ const nextConfig: NextConfig = {
    */
   async redirects() {
     return [
+      /*
+       * 🔴 LA RACINE MÈNE AU CLIENT WEB (demande du user, 04/12/2026).
+       *
+       * `source: "/"` ne vise QUE la racine exacte : `/api/…` (mobile et web),
+       * `/ws`, `/u/`, `/i/`, `/g/`, `/.well-known/…` et `/gestion` ne sont pas
+       * touchés. La page d'accueil (`src/app/page.tsx`) reste dans le code :
+       * retirer cette entrée la remet en service.
+       *
+       * ⚠️ 307 et non 308, pour la même raison que `/developer` ci-dessous.
+       */
+      { source: "/", destination: "/webapp/", permanent: false },
       {
         source: "/developer/:chemin*",
         destination: "/webapp/developer/:chemin*",
