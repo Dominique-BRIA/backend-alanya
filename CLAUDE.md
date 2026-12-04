@@ -14,6 +14,16 @@
 > fichier reste. Toute session qui reprend ce chantier commence par le lire et le met à jour
 > dans le même lot que le code.
 
+> 🖥️ **LES SERVEURS — à lire avant d'en toucher un :**
+> `backend-alanya/docs/2026-12-04-serveurs-etat.md`
+> Depuis le 04/12/2026 il y a **trois machines** : le backend (`NodeJsServer`, 54.38.47.211),
+> la base (`ServerDB`, joignable en `10.88.0.1` par un tunnel privé depuis le backend) et
+> l'ancien VPS, réduit au rôle de relais. Ce fichier porte l'état réel de chacune, ce qui
+> reste à faire, la **clé de déploiement GitHub** qui manque encore — sans elle
+> `./deployer.sh` s'arrête pour tout le monde — et **six pièges vérifiés sur place**, dont
+> celui-ci, qui coûte une soirée : le mot de passe Redis ne se change **pas** avec
+> `requirepass`, et s'y tromper ne produit ni erreur ni effet.
+
 ## 🚀 API Développeur v1 (`src/app/api/v1/messages/send/route.ts`)
 
 - **Fonction** : Envoi de messages texte via l'API Développeur Alanya.
