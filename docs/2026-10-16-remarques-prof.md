@@ -420,6 +420,17 @@ contient vraisemblablement la raison de l'abandon.
 
 ## Journal
 
+- **04/12/2026, soir** — **LES SERVEURS : voir `docs/2026-12-04-serveurs-etat.md`**, écrit ce
+  soir et à lire avant de toucher à une machine. Dominique a migré et basculé le backend sur
+  `NodeJsServer` (54.38.47.211) entre 18 h 58 et 19 h 11 — tunnel privé, PgBouncer, base copiée
+  et vérifiée table par table, ancien serveur en relais, personne coupé. Travail solide : la
+  réinstallation qu'envisageait Steve a été écartée après audit. Ajouté par-dessus : mot de
+  passe Redis changé, et **six instances de l'API derrière nginx** (`25b2353`, `3bd35eb`), avec
+  les tâches de fond cantonnées à une seule. ⬜ **Il manque la clé de déploiement GitHub** —
+  seul Dominique peut la poser, elle est dans ce fichier ; sans elle `./deployer.sh` s'arrête
+  pour tout le monde. ⬜ Et l'application web doit passer de `/webapp/` à la racine : le
+  backend, lui, ne bouge pas.
+
 - **04/12/2026** — **Épinglé à la demande du user : une documentation des API pour les
   développeurs** (nouveau point C2), à faire plus tard. Relevé au passage, pour que personne
   ne reprenne de zéro : la console documente déjà les quatre routes de l'API v1, webhook et
