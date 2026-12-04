@@ -231,7 +231,9 @@ etape "5/10  Sauvegarde de la base"
 # transaction : `pg_dump` et les migrations, qui posent des réglages de
 # session, n'y ont pas leur place. DATABASE_URL_DIRECTE désigne PostgreSQL
 # lui-même ; à défaut, DATABASE_URL (base locale d'avant).
-URL_BASE="$(grep -E '^\s*DATABASE_URL_DIRECTE\s*=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+# ⚠️ `|| true` : sans la variable, grep échoue, et `set -o pipefail` arrêterait
+# tout le déploiement (vécu le 04/12/2026, à la sauvegarde).
+URL_BASE="$( { grep -E '^\s*DATABASE_URL_DIRECTE\s*=' .env || true; } | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
 [ -n "$URL_BASE" ] || URL_BASE="$(grep -E '^\s*DATABASE_URL\s*=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
 [ -n "$URL_BASE" ] || echec "DATABASE_URL introuvable dans .env."
 

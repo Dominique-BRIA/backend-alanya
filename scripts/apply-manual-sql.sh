@@ -27,7 +27,8 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-URL="$(grep -E '^DATABASE_URL_DIRECTE=' .env | head -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+# `|| true` : sans la variable, grep échoue et `set -o pipefail` arrêterait tout.
+URL="$( { grep -E '^DATABASE_URL_DIRECTE=' .env || true; } | head -1 | cut -d= -f2- | tr -d '"'"'"' ')"
 [ -n "$URL" ] || URL="$(grep -E '^DATABASE_URL=' .env | head -1 | cut -d'"' -f2)"
 if [ -z "$URL" ]; then
   echo "ERREUR : DATABASE_URL absent ou mal formé dans .env." >&2
