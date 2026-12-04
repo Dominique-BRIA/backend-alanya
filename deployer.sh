@@ -347,7 +347,7 @@ etape "9/10  Redémarrage"
 #
 # La forme à UNE instance (`$PROC_API`) reste servie telle quelle : l'ancien
 # serveur et un poste de développement n'ont pas ce fichier.
-FICHIER_INSTANCES="$RACINE/deploiement/ecosystem-api.cjs"
+FICHIER_INSTANCES="$RACINE/deploiement/ecosystem-api.config.cjs"
 
 if command -v pm2 >/dev/null 2>&1 && [ -f "$FICHIER_INSTANCES" ] \
    && pm2 describe alanya-api-1 >/dev/null 2>&1; then
@@ -374,7 +374,7 @@ else
   jaune "      pm2 list        # ou : systemctl list-units | grep alanya"
   jaune "  Première mise en service : les processus n'existent pas encore, ce script"
   jaune "  ne fait que les REDÉMARRER. Démarre-les une fois à la main :"
-  jaune "      pm2 start deploiement/ecosystem-api.cjs   # les instances de l'API"
+  jaune "      pm2 start deploiement/ecosystem-api.config.cjs   # les instances de l'API"
   jaune "      pm2 start ws-server.mjs --name $PROC_WS --node-args=--env-file=.env"
   jaune "      pm2 save"
   exit 1

@@ -6,9 +6,15 @@
  * repos. Ce fichier en décrit plusieurs, chacune sur son propre port, et nginx
  * les répartit (`upstream alanya_api`, `least_conn`).
  *
- *     pm2 start  deploiement/ecosystem-api.cjs     # première mise en service
- *     pm2 reload deploiement/ecosystem-api.cjs     # ce que fait deployer.sh
- *     pm2 save                                     # pour survivre au redémarrage
+ *     pm2 start  deploiement/ecosystem-api.config.cjs   # première mise en service
+ *     pm2 reload deploiement/ecosystem-api.config.cjs   # ce que fait deployer.sh
+ *     pm2 save                                          # pour survivre au redémarrage
+ *
+ * ⚠️ LE NOM DU FICHIER EST SIGNIFIANT : `.config.cjs`, et pas `.cjs` tout seul.
+ * pm2 ne reconnaît un fichier de configuration qu'à son extension — `.json`,
+ * `.yml`, `.config.js`, `.config.cjs`. Sous tout autre nom il le prend pour un
+ * PROGRAMME À EXÉCUTER : il lance le fichier lui-même, en un unique processus
+ * inutile, et aucune instance n'est créée (constaté le 04/12/2026).
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * 🔴 UN PORT PAR INSTANCE, ET NON LE MODE « GRAPPE » DE pm2.
