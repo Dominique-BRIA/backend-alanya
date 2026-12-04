@@ -1,0 +1,180 @@
+/* Page d'accueil d'alanyavox.com. Mêmes couleurs que les pages de liens
+   (_liens/page-lien.module.css) : le vert du logo, et l'orange du combiné. */
+
+.page {
+  --vert: #098084;
+  --orange: #e8572a;
+  --texte: #1f2328;
+  --doux: #5b6168;
+  --carte: #ffffff;
+  --fond: #eef5f5;
+  --bord: #d6e6e6;
+  --pastille: #e2f1f1;
+
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 16px 24px;
+  background: var(--fond);
+  color: var(--texte);
+}
+
+@media (prefers-color-scheme: dark) {
+  .page {
+    --vert: #3fb5b8;
+    --orange: #f08a5d;
+    --texte: #eceff1;
+    --doux: #a4adb4;
+    --carte: #1b2124;
+    --fond: #111517;
+    --bord: #2b3438;
+    --pastille: #1f3436;
+  }
+}
+
+.principal {
+  width: 100%;
+  max-width: 920px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* ── Présentation ─────────────────────────────────────────────────────── */
+
+.entete {
+  background: var(--carte);
+  border: 1px solid var(--bord);
+  border-radius: 24px;
+  padding: 40px 24px 32px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.marque {
+  margin-top: 12px;
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--vert);
+  letter-spacing: 0.5px;
+}
+
+.titre {
+  margin-top: 20px;
+  max-width: 560px;
+  font-size: clamp(26px, 5vw, 38px);
+  line-height: 1.2;
+}
+
+.sousTitre {
+  margin-top: 14px;
+  max-width: 520px;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--doux);
+}
+
+.bouton {
+  margin-top: 28px;
+  display: inline-block;
+  padding: 15px 28px;
+  border-radius: 999px;
+  background: var(--vert);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  transition: filter 0.15s;
+}
+
+.bouton:hover {
+  filter: brightness(1.1);
+}
+
+.bouton:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
+}
+
+.note {
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--doux);
+}
+
+/* ── Atouts ───────────────────────────────────────────────────────────── */
+
+.atouts {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.atout {
+  background: var(--carte);
+  border: 1px solid var(--bord);
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pastille {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--pastille);
+  color: var(--vert);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icone {
+  display: block;
+}
+
+.atoutTitre {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.atoutTexte {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--doux);
+}
+
+/* ── Pied de page ─────────────────────────────────────────────────────── */
+
+.pied {
+  width: 100%;
+  max-width: 920px;
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--bord);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--doux);
+}
+
+.liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.liens a:hover {
+  color: var(--vert);
+  text-decoration: underline;
+}
