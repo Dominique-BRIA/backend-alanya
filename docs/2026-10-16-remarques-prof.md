@@ -17,7 +17,7 @@
 |---|---|---|
 | Back-end (Next.js + `ws-server.mjs`) | `~/Documents/FLUTER/backend-alanya` | `feature/vocal-attente-loop` |
 | Web (React/Vite) | `~/Documents/ALANYA/STAGE-WEB` | `main` |
-| Mobile (Flutter) | `~/Documents/FLUTER/alanya` | `feat/chip-appel-callstyle` |
+| Mobile (Flutter) | `~/Documents/FLUTER/alanya` | `main` |
 
 **Légende des états** — ⬜ à faire · 🟨 en cours · ✅ fait · 🔵 étude de faisabilité · ⛔ écarté (avec le motif)
 
@@ -248,6 +248,29 @@ Référence : `docs/2026-08-21-api-v1-integration.md`. À auditer point par poin
 exigence de parité (l'API v1 a été refaite le 21/08/2026 et personne ne l'avait encore
 intégrée).
 
+#### C2 — Documentation des API pour les développeurs ⬜ *demandé le 04/12/2026, À FAIRE PLUS TARD*
+Demande du user : une documentation des API qu'Alanya Work **produit**, à l'usage des
+développeurs extérieurs qui veulent s'y brancher. Explicitement remise à plus tard — elle est
+épinglée ici pour ne pas se perdre au changement de compte.
+
+**Le point de départ, à auditer avant d'écrire une ligne : l'essentiel existe déjà.**
+- `app/(protected)/developer/documentation.tsx` (dépôt web) documente les **quatre** routes de
+  l'API v1 — `POST /api/v1/messages`, `POST /api/v1/media`, `POST /api/v1/verifications`,
+  `POST /api/v1/verifications/check` — et couvre déjà le webhook, l'en-tête
+  `X-Alanya-Signature` et le 429. C'est la surface **complète** : l'API v1 n'expose rien
+  d'autre (vérifié route par route le 04/12/2026).
+- `docs/2026-08-21-api-v1-integration.md` est la référence interne à jour (16 Ko, 14 sections).
+
+**Ce qui manque n'est donc probablement pas le texte, mais sa place.** Cette documentation vit
+*dans* la console, donc derrière une connexion : un développeur qui évalue Alanya avant de
+créer un compte ne la voit jamais. Le travail est plus vraisemblablement « la sortir de la
+console » et lui donner la forme d'une documentation publique — page autonome, exemples par
+langage, table des codes d'erreur, limites de débit — que « l'écrire ». À confirmer avec le
+user au moment de commencer.
+
+⚠️ À NE PAS CONFONDRE AVEC C1, qui porte sur la **parité des types de messages**, pas sur la
+documentation.
+
 ### D. Stockage
 
 #### D1 — Organisation Cloudflare et rétention 🟨 *socle existant*
@@ -396,6 +419,18 @@ contient vraisemblablement la raison de l'abandon.
 ---
 
 ## Journal
+
+- **04/12/2026** — **Épinglé à la demande du user : une documentation des API pour les
+  développeurs** (nouveau point C2), à faire plus tard. Relevé au passage, pour que personne
+  ne reprenne de zéro : la console documente déjà les quatre routes de l'API v1, webhook et
+  signature compris ; ce qui manque, c'est qu'elle est derrière une connexion.
+  Hors liste du professeur, le chantier du jour : **le backend déménage sur un serveur
+  indépendant**, la base et l'application web ayant chacune le leur. Conséquences déjà
+  identifiées pour ce serveur-ci — client PostgreSQL 18 et non le serveur, Redis en local,
+  `ws-server.mjs` qui lit `PORT` avant `WS_PORT` (collision avec l'API si `.env` pose `PORT`),
+  et la bascule de protocole à configurer dans nginx, sans quoi le temps réel se tait sans
+  solution de repli (`ws` n'a pas le long-polling de Socket.IO). Rien de livré ce jour sur les
+  14 points.
 
 - **20/11/2026** — ⚠️ **DEUX DOUBLONS ÉVITÉS DE JUSTESSE, ET UN DIAGNOSTIC FAUX.** Dominique a
   corrigé, dans `9955e48` côté web, les deux défauts signalés par les testeurs : la liste des
