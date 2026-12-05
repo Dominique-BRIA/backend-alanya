@@ -1,4 +1,4 @@
-# État des trois serveurs — 04/12/2026, minuit
+# État des trois serveurs — mis à jour le 05/12/2026
 
 > **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
 > `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
@@ -9,73 +9,75 @@
 
 | Rôle | Accès | Ce qui y vit |
 |---|---|---|
-| **Backend** | `ssh ubuntu@54.38.47.211` — `NodeJsServer` | API (6 instances), temps réel, console, nginx, SearXNG |
+| **Backend** | `ssh ubuntu@54.38.47.211` — `NodeJsServer` | API (**6 instances**), temps réel, console, **l'application web**, nginx, SearXNG |
 | **Base** | `ssh ubuntu@10.88.0.1` **par le tunnel, depuis le backend** — `ServerDB` | PostgreSQL 18, PgBouncer, Redis |
-| **Ancien VPS** | `ssh ubuntu@141.95.170.46` | Ne sert plus que de **relais** + sert les fichiers de l'application web |
+| **Ancien VPS** | `ssh ubuntu@141.95.170.46` | **Relais pur** vers le backend, rien d'autre |
 
 Le backend est du matériel physique (`systemd-detect-virt` → `none`) : Xeon E-2236, 6 cœurs /
 12 fils, 31 Gio, 2 × 3,6 To en RAID 1 sain.
 
+⚠️ **L'ancien VPS ne sert plus que de portier.** Sa seule configuration active
+(`sites-enabled/alanya-vers-nouveau`) relaie `location /` vers `https://54.38.47.211`, sans
+aucune exception. Son API est arrêtée depuis le 04/12 à 19 h 10, et sa base locale est figée
+sur le port 5434. Tant que le DNS n'est pas basculé, c'est lui qui répond au nom de domaine.
+
 ---
 
-## 🔴 À FAIRE EN PREMIER — la clé de déploiement
+## Les adresses, et ce qui répond à chacune
 
-**`./deployer.sh` s'arrête sur `Permission denied (publickey)` pour tout le monde**, parce que
-la clé du serveur n'est déclarée nulle part sur GitHub. Le 04/12 au soir il a fallu passer par
-une clé personnelle prêtée (`ssh -A` + `GIT_SSH_COMMAND=ssh`), ce qui ne marche que pour la
-personne connectée.
+| Adresse | Qui répond |
+|---|---|
+| `alanyavox.com/` | **l'application web** (depuis le 05/12 ; c'était le backend) |
+| `alanyavox.com/webapp/…` | redirection 301 vers `/…`, **fin du chemin conservée** |
+| `alanyavox.com/api/…` | le backend — **n'a jamais bougé** |
+| `alanyavox.com/ws` | le temps réel — **n'a jamais bougé** |
+| `alanyavox.com/gestion` | la console — **n'a jamais bougé** |
+| `/g/`, `/i/`, `/u/`, `/_next/`, `/badges/`, `/ivr/`, les logos, `/.well-known/` | le backend |
 
-**Dominique** (seul administrateur du dépôt — la page des réglages renvoie un 404 à Steve) :
-
-> `https://github.com/Dominique-BRIA/backend-alanya/settings/keys`
-> → **Add deploy key** · Titre `NodeJsServer` · **sans** cocher « Allow write access »
-
-```
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMMLoCtBaNO9DXed/VCBXh61DVi5QGfhPKQ+k/5ZdjLR alanya-backend-NodeJsServer
-```
-
-Empreinte, pour vérifier que GitHub a bien enregistré celle-là :
-`SHA256:gqjfNQ6cBJcXSChyjIO+ctERqQEr2ag7IUvi8FpagSI`
-
-Contrôle une fois posée, depuis le backend :
-
-```sh
-git -C /home/ubuntu/backend-alanya ls-remote --heads origin >/dev/null 2>&1 && echo "acces OK" || echo "REFUSE"
-```
-
-`alanya-gestion` et `STAGE-WEB` ont déjà la leur (une clé par dépôt : GitHub refuse la même
-ailleurs). Chaque dépôt sait laquelle employer par sa configuration Git locale
-(`core.sshCommand`), donc **aucun script ne contient d'alias SSH** et `deployer.sh` est
-inchangé de ce côté.
+🔴 **Le backend ne déménagera pas.** Les APK déjà installés appellent `/api/` ; déplacer ce
+chemin les casserait tous d'un coup, sans recours à distance.
 
 ---
 
 ## Fait le 04/12 au soir
 
-- **Migration et bascule, par Dominique** (18 h 58 – 19 h 11) : tunnel privé, PgBouncer,
-  base copiée et vérifiée table par table, certificats repris, ancien serveur en relais.
-  Scripts dans `~/serveurs-alanya` sur le backend. ⚠️ **Ces scripts ne sont dans aucun dépôt.**
+- **Migration et bascule, par Dominique** (18 h 58 – 19 h 11) : tunnel privé, PgBouncer, base
+  copiée et vérifiée table par table, certificats repris, ancien serveur en relais. Scripts
+  dans `~/serveurs-alanya` sur le backend. ⚠️ **Ces scripts ne sont dans aucun dépôt.**
 - **Mot de passe Redis changé** sur les deux machines (voir le piège n° 1).
 - **Six instances de l'API** derrière nginx (`25b2353`, `3bd35eb`) : ports 3010–3015,
   `deploiement/ecosystem-api.config.cjs`, bloc `upstream alanya_api` dans
   `/etc/nginx/conf.d/alanya-upstream.conf`, `pm2 save` posé. Le port 3000 n'écoute plus.
 - **Tâches de fond cantonnées à `alanya-api-1`** (`TACHES_DE_FOND=0` sur les autres).
 
+## Fait le 05/12
+
+- ✅ **La clé de déploiement est posée** par Dominique. `./deployer.sh` fonctionne par un
+  simple `ssh`, pour tout le monde. Les trois dépôts ont chacun la leur, et chaque dépôt sait
+  laquelle employer par sa configuration Git locale (`core.sshCommand`) — donc aucun alias SSH
+  dans les scripts, et `deployer.sh` est inchangé de ce côté.
+- ✅ **L'application web est passée à la racine** (dépôt web `a96b976` pour la partie
+  versionnée). `VITE_APP_BASE_PATH=/`, reconstruite sur le backend, nginx réécrit, redirection
+  depuis `/webapp/`. Vérifié depuis l'Internet public de bout en bout.
+- ✅ **Garde posée dans `~/serveurs-alanya/commun.sh`** : `ecrire_nginx()` ne réécrit plus le
+  fichier du site s'il porte la marque « application web A LA RACINE ». Sans elle, une seule
+  exécution du script effaçait tous les chemins nommés ci-dessous — **sans erreur**.
+  ⚠️ **Le gabarit lui-même garde l'ancienne forme.** À Dominique de le mettre à jour quand il
+  voudra ; le fichier vivant `/etc/nginx/sites-available/alanya` est la référence.
+
 ## Reste à faire
 
-1. La clé de déploiement ci-dessus.
-2. **L'application web à la racine** : `alanyavox.com/webapp/` → `alanyavox.com/`, avec
-   redirection depuis `/webapp/` **en conservant la fin du chemin**. Le backend **ne bouge
-   pas** : `/api/`, `/ws`, `/gestion` restent où ils sont (les APK déjà installés appellent
-   `/api/`). Voir le piège n° 5 — c'est le vrai danger de ce chantier.
-3. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Aucune reconstruction du web
-   n'est nécessaire : il appelle le nom de domaine, pas une adresse IP.
-4. Ménage : le Node 22 d'apt fait doublon avec celui de nvm (c'est nvm qui sert) ; le cron de
-   3 h 30 cite `/home/ubuntu/.nvm/versions/node/v24.23.0/bin/node` **en dur** ;
-   `maxmemory` de Redis est à 16 Go sur le serveur de base, à descendre à 2 Go.
-5. La partition EFI de `sdb` n'est pas synchronisée : si `sda` meurt, les données sont saines
+1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
+   relais ; la bascule supprime un détour réseau à chaque requête et rend l'ancien VPS inutile.
+   Aucune reconstruction du web n'est nécessaire : il appelle le nom de domaine, pas une IP.
+2. **Ménage sur le backend** : le Node 22 d'apt fait doublon avec celui de nvm (c'est nvm qui
+   sert) ; le cron de 3 h 30 cite `/home/ubuntu/.nvm/versions/node/v24.23.0/bin/node`
+   **en dur** ; `maxmemory` de Redis est à 16 Go sur le serveur de base, à descendre à 2 Go.
+3. La partition EFI de `sdb` n'est pas synchronisée : si `sda` meurt, les données sont saines
    mais la machine peut ne pas redémarrer. `MAILADDR root` dans `mdadm.conf` : les alertes de
    disque partent dans une boîte locale que personne ne lit.
+4. Prévenir les testeurs qui ont **ajouté l'application à leur écran d'accueil** : retirer et
+   remettre le raccourci (la portée du service d'arrière-plan a changé).
 
 ---
 
@@ -95,24 +97,58 @@ inchangé de ce côté.
 4. **`deployer.sh` ne fait que REDÉMARRER.** Première mise en service :
    `pm2 start deploiement/ecosystem-api.config.cjs`, `pm2 start ws-server.mjs --name alanya-ws
    --node-args=--env-file=.env`, puis `pm2 save`.
-5. 🔴 **Le repli de l'application web, quand elle passera à la racine.** Aujourd'hui il ne
-   couvre que `/webapp/`. À la racine, il couvrirait **tout** : chaque chemin du backend oublié
-   dans la configuration nginx renverrait la page de l'application avec un **statut 200** au
-   lieu de la réponse attendue. Aucune erreur, aucun 404 — juste une fonctionnalité morte.
-   C'est déjà arrivé sur les aperçus de documents ; l'en-tête de
-   `src/services/pdf-worker.ts` (dépôt web) le raconte : *« un repli SPA qui renvoie autre
-   chose fait tout échouer même avec un statut 200 »*. **Le contrôle doit porter sur le TYPE de
-   la réponse, pas sur son code.** Chemins à énumérer : `/api/`, `/ws`, `/gestion`, `/_next/`,
-   `/g/`, `/i/`, `/u/`, les pages légales, `/apple-icon.png`.
-6. **Le sous-domaine `api.alanyavox.com` est une fausse bonne idée.** Il changerait l'origine,
+5. 🔴 **LE REPLI DE L'APPLICATION AVALE TOUT CE QU'ON N'A PAS NOMMÉ.** Depuis que
+   `location /` sert l'application web, un chemin absent de la configuration nginx reçoit
+   `index.html` **avec un statut 200**. Pas de 404, pas d'erreur : juste la mauvaise réponse.
+   L'en-tête de `src/services/pdf-worker.ts` (dépôt web) l'avait écrit des années plus tôt :
+   *« un repli SPA qui renvoie autre chose fait tout échouer même avec un statut 200 »*.
+   **Le contrôle doit porter sur le TYPE de la réponse, pas sur son code.**
+6. 🔴 **ET LA LISTE DES ROUTES NE SUFFIT PAS : IL Y A AUSSI DES FICHIERS.** `next build`
+   imprime 292 routes, dont 5 hors `/api` (`/`, `/g/[code]`, `/i/[jeton]`, `/u/[numero]`,
+   `/apple-icon.png`). Mais `backend-alanya/public/` contient **neuf fichiers servis à la
+   racine du domaine**, qu'aucune liste de routes ne montre :
+
+   | Fichier | Ce qui casse sans lui |
+   |---|---|
+   | `/logo-alanya-officiel.png`, `/logo-alanya.png` | la photo du compte officiel |
+   | `/badges/officiel.png`, `/verifie.png`, `/enseigne.png` | les badges à côté des noms |
+   | `/ivr/*.mp3` (3) | les accueils et musiques d'attente des centres d'appels |
+   | `/.well-known/assetlinks.json` | **la vérification des liens Android** |
+
+   Le dernier est le plus coûteux : Android télécharge ce fichier pour autoriser l'application
+   à ouvrir les liens `/u/`, `/i/` et `/g/`. S'il reçoit la page de l'application web à la
+   place, la vérification échoue et **tous les liens partagés cessent d'ouvrir l'application
+   mobile** — ils ouvrent le navigateur. Sans erreur, sans message.
+
+   ⚠️ **Ajouter un fichier dans `backend-alanya/public/` oblige à ajouter un bloc dans nginx.**
+7. **Le sous-domaine `api.alanyavox.com` est une fausse bonne idée.** Il changerait l'origine,
    donc la politique de contenu (fabriquée à la construction par `greffonCsp` depuis
    `VITE_API_BASE_URL`) et le CORS. C'est le chemin qui casse les aperçus. Le déménagement à la
-   racine, lui, garde la même origine : rien à refaire de ce côté.
+   racine, lui, a gardé la même origine : il n'y a rien eu à refaire de ce côté.
 
-## Le contrôle qui dit tout
+## Les contrôles qui disent tout
+
+Santé du backend (base, cache, les trois seaux de stockage) :
 
 ```sh
 curl -s http://127.0.0.1:3010/api/health
 ```
 
-Base, cache (`"cache":{"actif":true,"etat":"ready"}`) et les trois seaux de stockage.
+Les neuf fichiers servis à la racine — **aucun ne doit répondre `text/html`** :
+
+```sh
+for f in /logo-alanya-officiel.png /logo-alanya.png /badges/officiel.png /badges/verifie.png \
+         /badges/enseigne.png /ivr/accueil.mp3 /ivr/attente-lift-me-up.mp3 \
+         /ivr/attente-together-again-jazz.mp3 /.well-known/assetlinks.json; do
+  printf "%-44s " "$f"
+  curl -sk -o /dev/null -w "%{http_code} %{content_type}\n" -H "Host: alanyavox.com" "https://127.0.0.1$f"
+done
+```
+
+Les pages du backend doivent citer `_next` — un `x0` veut dire que l'application les a avalées :
+
+```sh
+for p in /u/00000000 /i/essai /g/essai; do
+  printf "%-16s _next x%s\n" "$p" "$(curl -sk -H 'Host: alanyavox.com' "https://127.0.0.1$p" | grep -c '_next')"
+done
+```

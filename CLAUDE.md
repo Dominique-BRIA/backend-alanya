@@ -23,6 +23,13 @@
 > `./deployer.sh` s'arrête pour tout le monde — et **six pièges vérifiés sur place**, dont
 > celui-ci, qui coûte une soirée : le mot de passe Redis ne se change **pas** avec
 > `requirepass`, et s'y tromper ne produit ni erreur ni effet.
+>
+> 🔴 **Depuis le 05/12, `alanyavox.com/` sert l'APPLICATION WEB**, plus le backend. Celui-ci
+> garde `/api/`, `/ws`, `/gestion`, `/g/`, `/i/`, `/u/` — et **neuf fichiers de `public/`
+> servis à la racine du domaine** (logos, badges, sons d'attente, `assetlinks.json`). Tout
+> chemin absent de la configuration nginx reçoit désormais la page de l'application **avec un
+> statut 200** : pas d'erreur, juste la mauvaise réponse. **Ajouter un fichier dans `public/`
+> oblige à ajouter un bloc dans nginx.**
 
 ## 🚀 API Développeur v1 (`src/app/api/v1/messages/send/route.ts`)
 
