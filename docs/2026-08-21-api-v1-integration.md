@@ -147,7 +147,7 @@ plateforme d'un coup.
 `POST /api/v1/messages`
 
 ```bash
-curl -X POST https://alanyavox.com/api/v1/messages \
+curl -X POST https://api.alanya.cloud/api/v1/messages \
   -H "X-Api-Key: ak_live_…" \
   -H "Content-Type: application/json" \
   -d '{ "destinataire": "12345678", "type": "TEXT", "texte": "Bonjour" }'
@@ -194,7 +194,7 @@ Quatre refus à traiter :
 ### 5.1 Boutons de réponse rapide
 
 ```bash
-curl -X POST https://alanyavox.com/api/v1/messages \
+curl -X POST https://api.alanya.cloud/api/v1/messages \
   -H "X-Api-Key: ak_live_…" \
   -H "Content-Type: application/json" \
   -d '{
@@ -234,7 +234,7 @@ vous construisez un parcours à questions.
 `POST /api/v1/media` — **`multipart/form-data`**, champ `file`.
 
 ```bash
-curl -X POST https://alanyavox.com/api/v1/media \
+curl -X POST https://api.alanya.cloud/api/v1/media \
   -H "X-Api-Key: ak_live_…" \
   -F "file=@facture.pdf"
 ```
