@@ -57,7 +57,9 @@ import { auteurId, type SessionAdmin } from "./session";
 export const BOUTONS_MAX = 3;
 const LIBELLE_BOUTON_MAX = 60;
 /// Les écrans qu'un bouton peut ouvrir — ceux de la bienvenue.
-const ECRANS_BOUTON = ["profile", "statuses", "help"] as const;
+/// `recuperation` (07/12/2026) : les contacts de récupération, pour inviter
+/// chacun à les choisir.
+const ECRANS_BOUTON = ["profile", "statuses", "help", "recuperation"] as const;
 
 const MAX_CONDITIONS = 20;
 const MAX_IDS = 500;
