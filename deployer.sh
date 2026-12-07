@@ -24,7 +24,9 @@ PROC_WS="alanya-ws"
 DOSSIER_SAUVEGARDES="$HOME/sauvegardes-alanya"
 
 # Ports d'écoute, pour le contrôle de fin.
-PORT_API="${PORT:-3000}"
+# 3010 : la première des six instances de l'API (3010 à 3015, 04/12/2026) ;
+# le port 3000 n'écoute plus, et le contrôle de fin y voyait une panne.
+PORT_API="${PORT:-3010}"
 PORT_WS="${WS_PORT:-3001}"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -390,7 +392,8 @@ fi
 etape "10/10  Contrôle"
 
 sleep 4
-ETAT_API="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/api/health" || echo 000)"
+# `curl -w` écrit déjà 000 quand rien ne répond : ne pas en ajouter un second.
+ETAT_API="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/api/health" || true)"
 case "$ETAT_API" in
   200|204) vert "  API : $ETAT_API" ;;
   404)     jaune "  API : 404 sur /api/health — elle répond, la route n'existe simplement pas." ;;
