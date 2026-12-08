@@ -1,4 +1,4 @@
-# État des trois serveurs — mis à jour le 05/12/2026
+# État des trois serveurs — mis à jour le 08/12/2026
 
 > **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
 > `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
@@ -9,8 +9,8 @@
 
 | Rôle | Accès | Ce qui y vit |
 |---|---|---|
-| **Backend** | `ssh ubuntu@54.38.47.211` — `NodeJsServer` | API (**6 instances**), temps réel, console, **l'application web**, nginx, SearXNG |
-| **Base** | `ssh ubuntu@10.88.0.1` **par le tunnel, depuis le backend** — `ServerDB` | PostgreSQL 18, PgBouncer, Redis |
+| **Backend** | `ssh ubuntu@54.38.47.211` — `NodeJsServer` | API (**6 instances**), temps réel, console, **l'application web**, nginx, SearXNG, **Redis** (depuis le 08/12) |
+| **Base** | `ssh ubuntu@ns3017353.ip-149-202-81.eu` **depuis le poste de Dominique** (le backend n'a pas de clé vers elle) — `ServerDB` | PostgreSQL 18, PgBouncer (Redis y est **arrêté** depuis le 08/12) |
 | **Ancien VPS** | `ssh ubuntu@141.95.170.46` | **Relais pur** vers le backend, rien d'autre |
 
 Le backend est du matériel physique (`systemd-detect-virt` → `none`) : Xeon E-2236, 6 cœurs /
@@ -65,6 +65,35 @@ chemin les casserait tous d'un coup, sans recours à distance.
   ⚠️ **Le gabarit lui-même garde l'ancienne forme.** À Dominique de le mettre à jour quand il
   voudra ; le fichier vivant `/etc/nginx/sites-available/alanya` est la référence.
 
+## Fait le 07/12
+
+- ✅ **Partition EFI recopiée** sur le second disque, sur les deux machines :
+  `/usr/local/sbin/alanya-synchro-efi`, relancé après chaque installation de paquets par
+  `/etc/apt/apt.conf.d/99-alanya-synchro-efi`.
+- ✅ **Alertes de disque par courriel** (msmtp, `/etc/msmtprc`, `/etc/aliases`) sur les deux
+  machines ; essai `mdadm --test` reçu.
+- ✅ **La copie de la nuit en clair (`sauvegarde-b2`, 3 h 30) est arrêtée** dans la crontab du
+  backend (ancienne crontab : `~/crontab.avant-arret-sauvegarde-b2`). pgBackRest la remplace.
+- `maxmemory` de Redis était déjà à 2 Go.
+
+## Fait le 08/12 — Redis revient sur le backend
+
+- **Pourquoi** : Redis ne garde presque rien (aucune clé durable, moins de 2 Mo) ; il sert
+  surtout de **bus** entre les 6 API et le temps réel. Par le tunnel, chaque message coûtait
+  2,4 ms aller ; en local, quelques centièmes.
+- **Backend** : paquet `redis-server` 7.0.15, réglages repris du serveur de base dans
+  `/etc/redis/alanya.conf` (même piège n° 1, même mot de passe, 2 Go, AOF chaque seconde), mais
+  **écoute sur `127.0.0.1` et `::1` seulement**. `REDIS_URL` vise `127.0.0.1:6379` ; ancien
+  `.env` gardé en `.env.avant-redis-local-20261208-084332`.
+- **Serveur de base** : `redis-server` **arrêté et désactivé** (`systemctl disable --now`) ;
+  le paquet et `/etc/redis/alanya.conf` y restent.
+- ⚠️ **Les connexions à Redis s'ouvrent à la première utilisation**, pas au démarrage : juste
+  après une relance, aucune connexion n'est un état normal. Le temps réel ne se connecte que
+  lorsqu'un client patiente dans une file.
+- **Retour en arrière** : `sudo systemctl enable --now redis-server` sur le serveur de base,
+  remettre la copie du `.env`, puis `pm2 reload deploiement/ecosystem-api.config.cjs
+  --update-env` et `pm2 restart alanya-ws --update-env`.
+
 ## Reste à faire
 
 1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
@@ -72,11 +101,8 @@ chemin les casserait tous d'un coup, sans recours à distance.
    Aucune reconstruction du web n'est nécessaire : il appelle le nom de domaine, pas une IP.
 2. **Ménage sur le backend** : le Node 22 d'apt fait doublon avec celui de nvm (c'est nvm qui
    sert) ; le cron de 3 h 30 cite `/home/ubuntu/.nvm/versions/node/v24.23.0/bin/node`
-   **en dur** ; `maxmemory` de Redis est à 16 Go sur le serveur de base, à descendre à 2 Go.
-3. La partition EFI de `sdb` n'est pas synchronisée : si `sda` meurt, les données sont saines
-   mais la machine peut ne pas redémarrer. `MAILADDR root` dans `mdadm.conf` : les alertes de
-   disque partent dans une boîte locale que personne ne lit.
-4. Prévenir les testeurs qui ont **ajouté l'application à leur écran d'accueil** : retirer et
+   **en dur**.
+3. Prévenir les testeurs qui ont **ajouté l'application à leur écran d'accueil** : retirer et
    remettre le raccourci (la portée du service d'arrière-plan a changé).
 
 ---
