@@ -7,7 +7,14 @@
  * réglage d'historique, le calcul de ce qui manque, et les refus de dépôt.
  * Conception : docs/2026-11-11-e2ee-groupes-v2-conception.md.
  */
-import { calculerManquants, motifRefusDepot, versionsCompletes, versionsDues } from "../src/lib/e2ee-v2-regles.ts";
+import {
+  buildLitFormat2,
+  calculerManquants,
+  membrePretFormat2,
+  motifRefusDepot,
+  versionsCompletes,
+  versionsDues,
+} from "../src/lib/e2ee-v2-regles.ts";
 
 let echecs = 0;
 function verifier(nom: string, obtenu: unknown, attendu: unknown) {
@@ -21,7 +28,7 @@ function verifier(nom: string, obtenu: unknown, attendu: unknown) {
 }
 
 const j = (jour: number) => new Date(Date.UTC(2026, 10, jour));
-// Un groupe à trois versions : 1 le 1er, 2 le 5, 3 le 10 (tirée pour l'arrivée de Chloé).
+// Un groupe à trois versions : 1 le 1er, 2 le 5, 3 le 10.
 const versions = versionsCompletes(3, [
   { version: 1, creeLe: j(1) },
   { version: 2, creeLe: j(5) },
@@ -30,12 +37,18 @@ const versions = versionsCompletes(3, [
 
 console.log("Versions dues");
 verifier("historique visible : toutes", versionsDues(versions, null), [1, 2, 3]);
-verifier("historique caché, arrivée le 10 : seulement la 3", versionsDues(versions, j(10)), [3]);
-verifier("historique caché, arrivée le 6 : 3 seulement", versionsDues(versions, j(6)), [3]);
+verifier("historique caché, arrivée le 10 : la 3, en vigueur à l'arrivée", versionsDues(versions, j(10)), [3]);
+verifier("historique caché, arrivée le 6 : la 2 (en vigueur) et la 3", versionsDues(versions, j(6)), [2, 3]);
+verifier("historique caché, arrivée le 12 : la 3 seulement", versionsDues(versions, j(12)), [3]);
 verifier(
-  "version sans date connue : datée de 1970, donc cachée à un arrivant",
+  "version sans date connue : datée de 1970, en vigueur pour un arrivant du 3",
   versionsDues(versionsCompletes(2, [{ version: 2, creeLe: j(5) }]), j(3)),
-  [2],
+  [1, 2],
+);
+verifier(
+  "groupe chiffré après l'arrivée : toutes les versions",
+  versionsDues(versions, new Date(Date.UTC(2026, 9, 20))),
+  [1, 2, 3],
 );
 
 console.log("Manquants");
@@ -98,6 +111,28 @@ verifier(
   null,
 );
 verifier("passé d'un arrivant à historique caché", motifRefusDepot({ ...base, version: 2 }), "HISTORIQUE_CACHE");
+verifier(
+  "arrivant du 6 : la version en vigueur (2) est permise",
+  motifRefusDepot({ ...base, version: 2, membre: { historiqueDepuis: j(6) } }),
+  null,
+);
+verifier(
+  "arrivant du 6 : la version 1 reste refusée",
+  motifRefusDepot({ ...base, version: 1, membre: { historiqueDepuis: j(6) } }),
+  "HISTORIQUE_CACHE",
+);
+
+console.log("Format 2");
+verifier("clé de compte et tous les appareils à jour", membrePretFormat2({ aCleCompte: true, identitesVivantes: 2, appareilsAJour: 2 }), true);
+verifier("sans clé de compte", membrePretFormat2({ aCleCompte: false, identitesVivantes: 1, appareilsAJour: 1 }), false);
+verifier("un vieux téléphone vivant sans version", membrePretFormat2({ aCleCompte: true, identitesVivantes: 2, appareilsAJour: 1 }), false);
+verifier("aucun appareil vivant", membrePretFormat2({ aCleCompte: true, identitesVivantes: 0, appareilsAJour: 0 }), true);
+verifier("téléphone 803", buildLitFormat2("android", 803), true);
+verifier("téléphone 802", buildLitFormat2("android", 802), false);
+verifier("construction de développement", buildLitFormat2("android", 0), true);
+verifier("sans numéro", buildLitFormat2("web", null), false);
+verifier("site", buildLitFormat2("web", 29420000), true);
+verifier("plateforme inconnue", buildLitFormat2("tv", 9999), false);
 
 console.log(echecs === 0 ? "\nTout est vert." : `\n${echecs} échec(s).`);
 process.exit(echecs === 0 ? 0 : 1);

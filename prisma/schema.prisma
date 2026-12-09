@@ -3658,7 +3658,8 @@ model E2eeCleVersion {
   @@map("e2ee_cle_versions")
 }
 
-/// Le chiffré signé d'un message de groupe : base64(0x01 | nonce | GCM | signature).
+/// Le chiffré d'un message de groupe : base64(0x01 | nonce | GCM | signature), ou
+/// au format 2 (10/12/2026) base64(0x02 | nonce | GCM), sans signature par appareil.
 /// Voir `src/services/e2ee-groupe.ts` (web) et `e2ee_groupe.dart` (mobile).
 model E2eeMessageGroupe {
   messageId          String         @id(map: "e2ee_messages_groupe_pkey") @map("message_id") @db.Uuid

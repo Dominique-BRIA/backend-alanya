@@ -6,6 +6,7 @@ import { withAuth } from "@/lib/auth-context";
 import { motifRefus } from "@/lib/e2ee-perimetre";
 import { isGroupAdmin } from "@/lib/groups";
 import { deposerMessageSysteme, nomPourAvis } from "@/lib/messages-systeme";
+import { format2Possible } from "@/lib/e2ee-v2";
 
 /**
  * ACTIVER LE CHIFFREMENT SUR UNE CONVERSATION.
@@ -137,6 +138,13 @@ export const GET = withAuth(
       // Pourquoi ce n'est pas activable, quand ça ne l'est pas : l'écran a
       // besoin de le DIRE, pas seulement de griser un bouton.
       motif: e.refus ?? (e.sansCles.length > 0 ? "CLES_MANQUANTES" : null),
+      /*
+       * LE FORMAT D'ÉCRITURE DU GROUPE (étape 2, 10/12/2026) : `true` quand
+       * tous les membres lisent le format 2 (`format2Possible`). Les clients
+       * le retiennent quelques minutes et écrivent en conséquence ; absent
+       * (ancien serveur) ou faux, ils restent au format 1.
+       */
+      format2: e.conv.isGroup && e.conv.e2eeActif ? await format2Possible(id) : false,
     });
   },
 );
