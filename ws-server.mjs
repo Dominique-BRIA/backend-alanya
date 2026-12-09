@@ -5904,6 +5904,72 @@ function noterVersionAppareil(userId, query) {
     .catch((e) => console.warn("[ws] version de l'appareil non notée :", e?.message ?? e));
 }
 
+/**
+ * LES CLÉS DE GROUPE QUI MANQUENT, SIGNALÉES AU RETOUR EN LIGNE (10/12/2026,
+ * étape 1 de la fin du chiffrement des groupes v2).
+ *
+ * 🐛 Le signal `e2ee_manquants` ne partait qu'aux membres connectés À
+ * L'INSTANT où quelqu'un arrivait ou changeait de clé de compte : si aucun
+ * membre qui détient la clé n'était en ligne, il se perdait, et le rattrapage
+ * attendait que quelqu'un ouvre le groupe.
+ *
+ * Désormais, quand un compte se connecte, on cherche ses groupes chiffrés où
+ * il PEUT emballer (il a la version courante, ou une clé de l'ancien système)
+ * et où un membre doté d'une clé de compte n'a pas encore la sienne — lui
+ * compris (migration). On lui envoie le même signal ; son application fait le
+ * reste (`rattraper`), comme si quelqu'un venait d'arriver. Rien de chiffré ne
+ * passe par ici : seulement des identifiants de groupe.
+ *
+ * ⚠️ Mesures de prudence :
+ *  - 20 s après la connexion, pour laisser l'application préparer son
+ *    chiffrement (un signal reçu trop tôt serait ignoré) ;
+ *  - au plus une fois toutes les 10 min par compte (reconnexions en rafale) ;
+ *  - 50 groupes au plus par passage ; le reste viendra au suivant.
+ * Une erreur ne coûte qu'un rattrapage plus tardif.
+ */
+const MANQUANTS_DELAI_MS = 20_000;
+const MANQUANTS_INTERVALLE_MS = 10 * 60_000;
+const derniersManquants = new Map(); // userId → horodatage du dernier passage
+function signalerManquantsAuRetour(userId, ws) {
+  const maintenant = Date.now();
+  const dernier = derniersManquants.get(userId) ?? 0;
+  if (maintenant - dernier < MANQUANTS_INTERVALLE_MS) return;
+  derniersManquants.set(userId, maintenant);
+  setTimeout(async () => {
+    if (ws.readyState !== ws.OPEN) return;
+    try {
+      const groupes = await prisma.$queryRaw`
+        SELECT c."conversID"::text AS "convId"
+        FROM conversation c
+        JOIN conv_participants moi
+          ON moi."conversID" = c."conversID" AND moi."alanyaID" = ${userId}::uuid AND moi.est_membre
+        WHERE c."isGroup" AND c.e2ee_actif AND c.cle_version > 0
+          AND (
+            EXISTS (SELECT 1 FROM e2ee_emballages e
+                    WHERE e.conv_id = c."conversID" AND e."alanyaID" = ${userId}::uuid AND e.version = c.cle_version)
+            OR EXISTS (SELECT 1 FROM e2ee_cle_versions v
+                       WHERE v.conv_id = c."conversID" AND v.cree_par = ${userId}::uuid AND v.version = c.cle_version)
+            OR EXISTS (SELECT 1 FROM e2ee_boites b WHERE b.conv_id = c."conversID" AND b."alanyaID" = ${userId}::uuid)
+            OR EXISTS (SELECT 1 FROM e2ee_trousseaux t WHERE t.conv_id = c."conversID" AND t."alanyaID" = ${userId}::uuid)
+          )
+          AND EXISTS (
+            SELECT 1 FROM conv_participants p
+            JOIN e2ee_cles_compte k ON k."alanyaID" = p."alanyaID"
+            WHERE p."conversID" = c."conversID" AND p.est_membre
+              AND NOT EXISTS (SELECT 1 FROM e2ee_emballages e2
+                              WHERE e2.conv_id = c."conversID" AND e2."alanyaID" = p."alanyaID"
+                                AND e2.version = c.cle_version AND e2.version_compte = k.version)
+          )
+        LIMIT 50`;
+      if (ws.readyState !== ws.OPEN) return;
+      for (const g of groupes) ws.send(JSON.stringify({ type: "e2ee_manquants", convId: g.convId }));
+      if (groupes.length) console.log(`[ws] clés de groupe à compléter signalées : ${groupes.length} groupe(s)`);
+    } catch (e) {
+      console.warn("[ws] recherche des clés de groupe manquantes impossible :", e?.message ?? e);
+    }
+  }, MANQUANTS_DELAI_MS);
+}
+
 wss.on("connection", (ws, req) => {
   const { query } = parse(req.url ?? "", true);
   const token = Array.isArray(query.token) ? query.token[0] : query.token;
@@ -5933,6 +5999,7 @@ wss.on("connection", (ws, req) => {
       .catch((e) => console.warn("[ws] capacité sfu non notée :", e?.message ?? e));
   }
   noterVersionAppareil(userId, query);
+  signalerManquantsAuRetour(userId, ws);
   // Un appel tenu en sursis reprend dès qu'une socket du compte revient,
   // sans rien attendre du client : sa demande de reprise, elle, suivra.
   annulerSursisReconnexion(userId);
