@@ -2,6 +2,7 @@ import { type NextRequest } from "next/server";
 import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { lireCache, ecrireCache, cles, DUREES } from "@/lib/cache-redis.mjs";
+import { LectureImpossible, lireHtml } from "@/lib/web/lecture-page";
 
 /*
  * L'APERÇU D'UN LIEN EST LE MÊME POUR TOUT LE MONDE, et c'est ce qui décide de
@@ -52,39 +53,36 @@ export const GET = withAuth(async (req: NextRequest, _userId: string) => {
   } catch {
     return fail("URL invalide", 400, "BAD_URL");
   }
+  if (url.length > 2048) return fail("URL trop longue", 400, "BAD_URL");
 
   // Vérifie le cache
   const cached = await getCached(url);
   if (cached) return ok(cached);
 
+  /*
+   * 🔴 UNE PAGE PUBLIQUE, ET RIEN D'AUTRE (10/12/2026). Le `fetch` d'origine
+   * suivait n'importe quelle adresse et ses redirections : un utilisateur
+   * connecté pouvait faire lire au serveur sa propre API (127.0.0.1), le réseau
+   * privé vers la base (10.88.0.1) ou d'autres services internes, et en
+   * récupérer le titre. [lireHtml] applique les gardes de la recherche web de
+   * l'Assistant (`src/lib/web/adresse-publique.ts`).
+   */
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000); // 5s max
-
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; AlanyaBot/1.0)",
-        "Accept": "text/html",
-      },
-      signal: controller.signal,
-      redirect: "follow",
-    });
-    clearTimeout(timeout);
-
-    if (!res.ok) {
-      return fail(`Page inaccessible (${res.status})`, 422, "FETCH_ERROR");
-    }
-
-    const html = await res.text();
+    const { html } = await lireHtml(url);
     const meta = parseOpenGraph(html, url);
 
     await setCache(url, meta);
     return ok(meta);
-  } catch (err: any) {
-    if (err?.name === "AbortError") {
-      return fail("Délai d'attente dépassé", 408, "TIMEOUT");
+  } catch (err: unknown) {
+    if (err instanceof LectureImpossible) {
+      const message = err.message;
+      if (/pas publique|port n'est pas|identifiants|http et https|Adresse invalide/.test(message)) {
+        return fail(message, 400, "ADRESSE_REFUSEE");
+      }
+      if (/trop de temps/.test(message)) return fail("Délai d'attente dépassé", 408, "TIMEOUT");
+      return fail(message, 422, "FETCH_ERROR");
     }
-    console.error("[link-preview] Erreur scraping:", err);
+    console.error("[link-preview] Erreur :", err);
     return fail("Impossible de récupérer la page", 502, "SCRAPE_ERROR");
   }
 });

@@ -148,6 +148,18 @@ async function telecharger(adresse: string, autoriserLocal: boolean): Promise<{ 
   throw new LectureImpossible("Trop de redirections.");
 }
 
+/**
+ * Le HTML d'une page PUBLIQUE, sous les mêmes gardes que [lirePage] : adresse
+ * vérifiée, résolution contrôlée à la connexion, redirections recontrôlées,
+ * taille et délai bornés. Sert à l'aperçu des liens (10/12/2026), qui allait
+ * jusque-là chercher n'importe quelle adresse, celles du serveur comprises.
+ * Lève [LectureImpossible].
+ */
+export async function lireHtml(adresse: string): Promise<{ url: URL; html: string }> {
+  const { url, reponse } = await telecharger(adresse, false);
+  return { url, html: decoder(reponse.corps, String(reponse.entetes["content-type"] ?? "")) };
+}
+
 /** L'encodage du texte : celui de l'en-tête, sinon celui de la page, sinon UTF-8. */
 function decoder(corps: Buffer, typeContenu: string): string {
   const depuisEntete = typeContenu.match(/charset=["']?([\w-]+)/i)?.[1];
