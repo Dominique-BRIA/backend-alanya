@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, handleError } from "@/lib/http";
 import { requireUser, UnauthorizedError } from "@/lib/auth-context";
@@ -17,6 +18,8 @@ import {
 export async function GET(req: NextRequest) {
   try {
     await refuserSiMaintenance();
+    // Application trop ancienne, si la console le demande (`version-client.ts`).
+    await refuserSiVersionAbsente(req);
     const { sub } = requireUser(req);
     const user = await prisma.user.findUnique({ where: { id: sub } });
     if (!user) return fail("Utilisateur introuvable", 404);
