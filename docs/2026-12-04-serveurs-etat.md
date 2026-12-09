@@ -113,6 +113,15 @@ chemin les casserait tous d'un coup, sans recours à distance.
   (connexion, rafraîchissement, routes authentifiées, `/api/me`). La console, la
   clé d'API et les pages publiques ne sont jamais refusées.
 
+- **Aperçu des liens** (`/api/link-preview`) : il ne lit plus que des pages
+  publiques (mêmes gardes que la recherche web de l'Assistant, `lireHtml()` de
+  `src/lib/web/lecture-page.ts`). Une adresse interne répond 400 `ADRESSE_REFUSEE`.
+- **Groupes chiffrés** : à la connexion au temps réel, `ws-server.mjs` signale à un
+  compte (20 s après, une fois par 10 min, 50 groupes au plus) les groupes où il
+  peut compléter des clés manquantes (`e2ee_manquants`).
+- **APK publiés depuis la CI** : téléchargés sur le backend dans
+  `~/apk-ci/build-<numéro>/`, puis publiés vers `storage/application/`.
+
 ## Reste à faire
 
 1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
