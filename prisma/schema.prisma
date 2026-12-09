@@ -290,6 +290,8 @@ model User {
   callParticipants CallParticipant[]
   aiThreads        AiThread[]
   pushDevices      PushDevice[]
+  appareilsVersions AppareilVersion[]
+  fenetresVues     FenetreAppVue[]
   messageHides     MessageHide[]
   messageReactions MessageReaction[]
   messageStars     MessageStar[]
@@ -4175,4 +4177,59 @@ model E2eeEmballage {
   @@id([convId, userId, version, versionCompte], map: "e2ee_emballages_pkey")
   @@index([userId, convId], map: "idx_e2ee_emballages_destinataire")
   @@map("e2ee_emballages")
+}
+
+/// La dernière version vue de chaque appareil d'un compte (09/12/2026).
+/// Voir `prisma/manual/2026-12_versions_clients.sql`.
+model AppareilVersion {
+  userId     String   @map("alanyaID") @db.Uuid
+  appareil   String   @db.VarChar(64)
+  plateforme String   @db.VarChar(10)
+  build      Int?
+  version    String?  @db.VarChar(40)
+  vuLe       DateTime @default(now()) @map("vu_le") @db.Timestamptz
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, appareil])
+  @@index([plateforme, build], map: "idx_appareils_versions_plateforme")
+  @@map("appareils_versions")
+}
+
+/// Une fenêtre de la console, affichée au démarrage du site et du téléphone.
+model FenetreApp {
+  id            BigInt          @id @default(autoincrement())
+  titre         String          @db.VarChar(120)
+  texte         String
+  boutonLibelle String?         @map("bouton_libelle") @db.VarChar(60)
+  /// `fermer` | `lien` | `mise_a_jour`
+  boutonAction  String          @default("fermer") @map("bouton_action") @db.VarChar(20)
+  boutonLien    String?         @map("bouton_lien") @db.VarChar(500)
+  /// Vide : toutes les plateformes.
+  plateformes   String[]        @default([])
+  buildMin      Int?            @map("build_min")
+  buildMax      Int?            @map("build_max")
+  /// Les mêmes critères que les annonces (`diffusions.ts`).
+  criteres      Json?           @db.JsonB
+  debut         DateTime?       @db.Timestamptz
+  fin           DateTime?       @db.Timestamptz
+  /// `une_fois` | `chaque_demarrage`
+  frequence     String          @default("une_fois") @db.VarChar(20)
+  active        Boolean         @default(true)
+  creePar       String?         @map("cree_par") @db.VarChar(64)
+  creeLe        DateTime        @default(now()) @map("cree_le") @db.Timestamptz
+  majLe         DateTime        @default(now()) @map("maj_le") @db.Timestamptz
+  vues          FenetreAppVue[]
+
+  @@map("fenetres_app")
+}
+
+model FenetreAppVue {
+  fenetreId BigInt     @map("fenetre_id")
+  userId    String     @map("alanyaID") @db.Uuid
+  vueLe     DateTime   @default(now()) @map("vue_le") @db.Timestamptz
+  fenetre   FenetreApp @relation(fields: [fenetreId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([fenetreId, userId])
+  @@map("fenetres_app_vues")
 }

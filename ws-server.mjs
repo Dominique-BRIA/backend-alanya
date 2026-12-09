@@ -5872,6 +5872,38 @@ wss.on("listening", () => {
   setInterval(fermeReunionsPerimees, 10 * 60 * 1000);
 });
 
+/**
+ * LA VERSION DE CHAQUE APPAREIL (09/12/2026, `src/lib/version-client.ts`).
+ *
+ * Les applications à jour se connectent avec `plateforme`, `build`,
+ * `version` et `appareil` (un identifiant stable de l'installation). On garde
+ * la dernière version vue de chaque appareil : la console cible ses annonces
+ * et ses fenêtres d'après elle, et compte les versions en service.
+ *
+ * Une application ancienne n'envoie rien : aucune ligne, et c'est justement
+ * ce qui la désigne. Une écriture par connexion, sans attendre : un échec ne
+ * coûte qu'une ligne en retard.
+ */
+const PLATEFORMES_CLIENT = new Set(["android", "ios", "web"]);
+function noterVersionAppareil(userId, query) {
+  const un = (v) => String((Array.isArray(v) ? v[0] : v) ?? "").trim();
+  const plateforme = un(query.plateforme).toLowerCase();
+  const brutBuild = un(query.build);
+  if (!PLATEFORMES_CLIENT.has(plateforme) || !/^\d{1,10}$/.test(brutBuild)) return;
+  const build = Number(brutBuild);
+  if (!Number.isSafeInteger(build)) return;
+  // Sans identifiant d'installation, une ligne par plateforme.
+  const appareil = (un(query.appareil) || plateforme).slice(0, 64);
+  const version = un(query.version).slice(0, 40) || null;
+  prisma.appareilVersion
+    .upsert({
+      where: { userId_appareil: { userId, appareil } },
+      create: { userId, appareil, plateforme, build, version },
+      update: { plateforme, build, version, vuLe: new Date() },
+    })
+    .catch((e) => console.warn("[ws] version de l'appareil non notée :", e?.message ?? e));
+}
+
 wss.on("connection", (ws, req) => {
   const { query } = parse(req.url ?? "", true);
   const token = Array.isArray(query.token) ? query.token[0] : query.token;
@@ -5900,6 +5932,7 @@ wss.on("connection", (ws, req) => {
       .updateMany({ where: { id: userId, capaciteSfu: false }, data: { capaciteSfu: true } })
       .catch((e) => console.warn("[ws] capacité sfu non notée :", e?.message ?? e));
   }
+  noterVersionAppareil(userId, query);
   // Un appel tenu en sursis reprend dès qu'une socket du compte revient,
   // sans rien attendre du client : sa demande de reprise, elle, suivra.
   annulerSursisReconnexion(userId);

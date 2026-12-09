@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, handleError } from "@/lib/http";
 import { ALANYA_ID_REGEX, loginSchema } from "@/lib/validation";
@@ -14,6 +15,8 @@ import { terminerConnexion } from "@/modules/auth/terminer-connexion";
 export async function POST(req: NextRequest) {
   try {
     await refuserSiMaintenance();
+    // Application trop ancienne, si la console le demande (`version-client.ts`).
+    await refuserSiVersionAbsente(req);
     const rl = await rateLimit(`login:${clientIp(req)}`, 5, 60_000);
     if (!rl.allowed) return fail("Trop de tentatives, réessayez plus tard", 429, "RATE_LIMITED");
 

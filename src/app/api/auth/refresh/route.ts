@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { ok, fail, handleError } from "@/lib/http";
 import { refreshSchema } from "@/lib/validation";
 import {
@@ -16,6 +17,8 @@ import {
 export async function POST(req: NextRequest) {
   try {
     await refuserSiMaintenance();
+    // Application trop ancienne, si la console le demande (`version-client.ts`).
+    await refuserSiVersionAbsente(req);
     const { refreshToken } = refreshSchema.parse(await req.json());
     try {
       const tokens = await rotateRefreshToken(refreshToken);

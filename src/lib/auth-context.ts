@@ -1,4 +1,5 @@
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { type NextRequest } from "next/server";
 import { verifyAccessToken, type TokenPayload } from "./jwt";
 import { fail, handleError } from "./http";
@@ -37,6 +38,8 @@ export function withAuth(
     try {
       // Pendant une maintenance, l'application est refusée (voir `maintenance.ts`).
       await refuserSiMaintenance();
+      // Application trop ancienne, si la console le demande (`version-client.ts`).
+      await refuserSiVersionAbsente(req);
       const { sub } = requireUser(req);
       return await handler(req, sub, ctx);
     } catch (err) {
