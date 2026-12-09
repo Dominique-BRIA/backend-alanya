@@ -94,6 +94,25 @@ chemin les casserait tous d'un coup, sans recours à distance.
   remettre la copie du `.env`, puis `pm2 reload deploiement/ecosystem-api.config.cjs
   --update-env` et `pm2 restart alanya-ws --update-env`.
 
+## Fait le 10/12 — versions des applications
+
+- Chaque application envoie `X-Alanya-Version: <plateforme>/<build>[/<version>]` et
+  se connecte au temps réel avec `plateforme`, `build`, `version`, `appareil`. Le
+  serveur garde la dernière version de chaque appareil : table `appareils_versions`
+  (migration `prisma/manual/2026-12_versions_clients.sql`, avec `fenetres_app` et
+  `fenetres_app_vues`). Code : `src/lib/version-client.ts`, `src/lib/fenetres-app.ts`.
+- Réglages de la console dans `gestion_reglage` : `application.reglages` (versions
+  minimales, refus des applications sans version, lien Play Store) et
+  `application.apk` (l'APK déposé).
+- ⚠️ **L'APK déposé depuis la console vit sur le disque du backend**, dans
+  `~/backend-alanya/storage/application/alanya-<build>.apk` (un seul fichier, le
+  précédent est effacé au dépôt suivant). Il est servi par
+  `/api/app/telechargement/apk`, pour la page publique `alanyavox.com/telecharger`.
+- Le refus des applications sans version (réglage console, éteint par défaut)
+  répond **426 `MISE_A_JOUR_OBLIGATOIRE`** : même place que la maintenance
+  (connexion, rafraîchissement, routes authentifiées, `/api/me`). La console, la
+  clé d'API et les pages publiques ne sont jamais refusées.
+
 ## Reste à faire
 
 1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
