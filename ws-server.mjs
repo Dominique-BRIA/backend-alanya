@@ -74,6 +74,7 @@ import { stickerPourEnvoi } from "./src/lib/sticker-message.mjs";
 import { rafraichirApercuApresEdition } from "./src/lib/apercu-conversation.mjs";
 import { refusMediaEnClair, refusModification, refusTransfert } from "./src/lib/e2ee-clair.mjs";
 import { refusDelaiModification, refusDelaiSuppression } from "./src/lib/delais-message.mjs";
+import { sessionOuverte } from "./src/lib/session-ouverte.mjs";
 import {
   DELAI_MENU_MS,
   DELAI_SONNERIE_AGENT_MS,
@@ -5977,16 +5978,33 @@ wss.on("connection", (ws, req) => {
   const { query } = parse(req.url ?? "", true);
   const token = Array.isArray(query.token) ? query.token[0] : query.token;
   let userId;
+  let sid;
   try {
     const payload = jwt.verify(token ?? "", ACCESS_SECRET);
     if (payload.scope !== "access") throw new Error("scope");
     userId = payload.sub;
+    sid = typeof payload.sid === "string" ? payload.sid : undefined;
   } catch {
     ws.close(4001, "Token invalide");
     return;
   }
 
   ws.userId = userId;
+  /*
+   * LA SESSION QUI A ÉMIS LE JETON (10/12/2026, `session-ouverte.mjs`). Une
+   * session coupée — reprise du compte, appareil retiré, éviction — ferme sa
+   * connexion temps réel : vérifiée dès l'arrivée, puis par le balayage
+   * `sessionsCoupees` ci-dessous. Le client répond à 4001 en se rafraîchissant,
+   * ce qui échoue pour une session révoquée : il est déconnecté proprement.
+   */
+  ws.sid = sid;
+  if (sid) {
+    sessionOuverte(prisma, sid)
+      .then((ouverte) => {
+        if (!ouverte && ws.readyState === ws.OPEN) ws.close(4001, "Session fermée");
+      })
+      .catch(() => {});
+  }
   ws.isAlive = true;
   addClient(userId, ws);
   /*
@@ -6133,7 +6151,31 @@ const heartbeat = setInterval(() => {
   }
 }, 10_000);
 
-wss.on("close", () => clearInterval(heartbeat));
+/*
+ * LES SESSIONS COUPÉES PENDANT QU'ELLES SONT CONNECTÉES (10/12/2026) : toutes
+ * les 20 secondes, chaque connexion dont la session a été révoquée est fermée.
+ * `sessionOuverte` garde sa réponse 5 s : une lecture de base par session au
+ * plus par balayage.
+ */
+const sessionsCoupees = setInterval(async () => {
+  const parSession = new Map();
+  for (const ws of wss.clients) {
+    if (!ws.sid || ws.readyState !== ws.OPEN) continue;
+    if (!parSession.has(ws.sid)) parSession.set(ws.sid, []);
+    parSession.get(ws.sid).push(ws);
+  }
+  for (const [sid, sockets] of parSession) {
+    try {
+      if (await sessionOuverte(prisma, sid)) continue;
+      for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.close(4001, "Session fermée");
+    } catch {}
+  }
+}, 20_000);
+
+wss.on("close", () => {
+  clearInterval(heartbeat);
+  clearInterval(sessionsCoupees);
+});
 
 process.on("SIGINT", async () => {
   clearInterval(heartbeat);

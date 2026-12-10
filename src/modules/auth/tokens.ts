@@ -125,13 +125,16 @@ export async function issueTokenPair(
   userId: string,
   deviceId?: string | null,
 ): Promise<TokenPair> {
-  const accessToken = signAccessToken(userId);
   const refreshToken = signRefreshToken(userId);
 
   const expiresAt = new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000);
-  await prisma.refreshToken.create({
+  const session = await prisma.refreshToken.create({
     data: { userId, tokenHash: sha256(refreshToken), expiresAt, deviceId: deviceId ?? null },
+    select: { id: true },
   });
+  // Le jeton d'accès porte SA session : coupée, elle le rend aussitôt
+  // inutilisable (`session-ouverte.mjs`, 10/12/2026).
+  const accessToken = signAccessToken(userId, session.id);
 
   return { accessToken, refreshToken };
 }

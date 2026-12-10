@@ -2,6 +2,8 @@ import { refuserSiMaintenance } from "@/lib/maintenance";
 import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { type NextRequest } from "next/server";
 import { verifyAccessToken, type TokenPayload } from "./jwt";
+import { prisma } from "./prisma";
+import { sessionOuverte } from "./session-ouverte.mjs";
 import { fail, handleError } from "./http";
 
 export class UnauthorizedError extends Error {
@@ -30,6 +32,17 @@ export function requireUser(req: NextRequest): TokenPayload {
   }
 }
 
+/**
+ * Comme `requireUser`, et la session qui a émis le jeton doit être encore
+ * ouverte (10/12/2026, `session-ouverte.mjs`) : une session coupée est
+ * refusée tout de suite, sans attendre l'expiration du jeton.
+ */
+export async function requireUserOuvert(req: NextRequest): Promise<TokenPayload> {
+  const payload = requireUser(req);
+  if (!(await sessionOuverte(prisma, payload.sid))) throw new UnauthorizedError("Session fermée");
+  return payload;
+}
+
 // Enrobe un handler protégé : injecte l'userId et gère proprement les erreurs d'auth.
 export function withAuth(
   handler: (req: NextRequest, userId: string, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>,
@@ -40,7 +53,9 @@ export function withAuth(
       await refuserSiMaintenance();
       // Application trop ancienne, si la console le demande (`version-client.ts`).
       await refuserSiVersionAbsente(req);
-      const { sub } = requireUser(req);
+      // Session coupée (reprise du compte, appareil retiré…) : refusée tout
+      // de suite, sans attendre l'expiration du jeton (10/12/2026).
+      const { sub } = await requireUserOuvert(req);
       return await handler(req, sub, ctx);
     } catch (err) {
       if (err instanceof UnauthorizedError) return fail(err.message, 401, "UNAUTHORIZED");

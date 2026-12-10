@@ -3,7 +3,7 @@ import { refuserSiMaintenance } from "@/lib/maintenance";
 import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, handleError } from "@/lib/http";
-import { requireUser, UnauthorizedError } from "@/lib/auth-context";
+import { requireUserOuvert, UnauthorizedError } from "@/lib/auth-context";
 import { nomAffichage } from "@/lib/display-name.mjs";
 import { avatarPublicUrl } from "@/lib/avatar";
 import { memoriserLangue } from "@/lib/langue-compte";
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     await refuserSiMaintenance();
     // Application trop ancienne, si la console le demande (`version-client.ts`).
     await refuserSiVersionAbsente(req);
-    const { sub } = requireUser(req);
+    const { sub } = await requireUserOuvert(req);
     const user = await prisma.user.findUnique({ where: { id: sub } });
     if (!user) return fail("Utilisateur introuvable", 404);
     // L'application lit son profil à chaque ouverture : c'est là qu'un compte
