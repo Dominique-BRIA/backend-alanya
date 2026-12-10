@@ -154,8 +154,10 @@ La version 2 le rend **cryptographique** :
 > (`src/lib/e2ee-groupe-charge.ts`).
 
 > **Activation automatique (étape 4, 10/12/2026).** Revenue sur le téléphone,
-> comme sur le site : « le chiffrement est une promesse qu'on a faite ». Mêmes
-> conditions du serveur : un administrateur, et des clés pour chaque membre.
+> comme sur le site : « le chiffrement est une promesse qu'on a faite ».
+> Conditions du serveur : des clés pour chaque membre, aucun compte hors
+> périmètre. **N'importe quel membre** déclenche l'activation en ouvrant le
+> groupe (décision du user, 10/12/2026 ; avant, un administrateur seulement).
 
 > **Correction de la spécification fournie.** Elle écrit que « le serveur
 > calcule rétroactivement les enveloppes ». Impossible ici : le serveur n'a
