@@ -4234,3 +4234,22 @@ model FenetreAppVue {
   @@id([fenetreId, userId])
   @@map("fenetres_app_vues")
 }
+
+/// Les logos de fête du SITE (10/12/2026) : déposés et programmés depuis la
+/// console. Voir `prisma/manual/2026-12_logos_site.sql` et `src/lib/logos-site.ts`.
+model LogoSite {
+  id      BigInt    @id @default(autoincrement())
+  nom     String    @db.VarChar(80)
+  /// `<empreinte>.webp`, dans `storage/logos`.
+  fichier String    @db.VarChar(64)
+  taille  Int
+  /// Affiché tout de suite, sans date de fin. Un seul à la fois.
+  actif   Boolean   @default(false)
+  debut   DateTime? @db.Timestamptz
+  fin     DateTime? @db.Timestamptz
+  creePar String?   @map("cree_par") @db.VarChar(64)
+  creeLe  DateTime  @default(now()) @map("cree_le") @db.Timestamptz
+  majLe   DateTime  @default(now()) @map("maj_le") @db.Timestamptz
+
+  @@map("logos_site")
+}

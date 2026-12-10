@@ -1,4 +1,4 @@
-# État des trois serveurs — mis à jour le 08/12/2026
+# État des trois serveurs — mis à jour le 10/12/2026
 
 > **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
 > `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
@@ -121,6 +121,26 @@ chemin les casserait tous d'un coup, sans recours à distance.
   peut compléter des clés manquantes (`e2ee_manquants`).
 - **APK publiés depuis la CI** : téléchargés sur le backend dans
   `~/apk-ci/build-<numéro>/`, puis publiés vers `storage/application/`.
+
+## Fait le 10/12 (suite) — groupes chiffrés v2 et logos du site
+
+- **Groupes chiffrés** (étapes 2 à 5) : `GET /api/conversations/:id/e2ee` rend
+  `format2` (tous les membres lisent le format 2) ; le serveur accepte les corps
+  `0x02`. N'importe quel membre déclenche le chiffrement d'un groupe ;
+  `GET /api/e2ee/groupes-a-chiffrer` sert aux applications à chiffrer les groupes
+  prêts dès leur démarrage. Historique caché : le nouveau venu reçoit la version de
+  clé en vigueur à son arrivée.
+- **Personne retirée d'un groupe** : `GET …/messages` répond 403 `PLUS_MEMBRE`
+  (avec qui l'a retirée), et le temps réel la prévient par `groupe_retire`. Le pont
+  de `ws-server.mjs` accepte la famille de signaux `groupe_*` : **le temps réel doit
+  être redémarré** avec ce lot.
+- **Logos de fête du site** (pas du téléphone) : table `logos_site` (migration
+  `prisma/manual/2026-12_logos_site.sql`), page « Logos du site » de la console.
+  ⚠️ **Les images vivent sur le disque du backend**, dans
+  `~/backend-alanya/storage/logos/<empreinte>.webp` (256 px, quelques Ko, réduites
+  par la console avant l'envoi). Servies par `/api/app/logo/<fichier>` (cache d'un
+  an) ; le logo du moment par `/api/app/logo` (une minute au plus). Rien à ajouter
+  dans nginx : tout passe par `/api/`.
 
 ## Reste à faire
 
