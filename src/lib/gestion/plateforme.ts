@@ -94,7 +94,17 @@ export async function supprimerGroupe(id: string) {
     where: { message: { convId: id } },
     select: { url: true, espace: true },
   });
-  for (const f of fichiers) await effacerDefinitivement(f.url, f.espace).catch(() => {});
+  /*
+   * 🐛 SAUF CEUX TRANSFÉRÉS AILLEURS (10/12/2026) : un transfert désigne le
+   * MÊME fichier stocké depuis une autre discussion. On n'efface que ceux
+   * qu'aucune ligne hors de ce groupe ne désigne.
+   */
+  for (const f of fichiers) {
+    const ailleurs = await prisma.mediaFile.count({
+      where: { url: f.url, espace: f.espace, NOT: { message: { convId: id } } },
+    });
+    if (ailleurs === 0) await effacerDefinitivement(f.url, f.espace).catch(() => {});
+  }
   await prisma.conversation.delete({ where: { id } });
   return { fichiers: fichiers.length };
 }

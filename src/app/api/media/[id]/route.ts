@@ -261,11 +261,19 @@ export const DELETE = withAuth(async (_req, userId, ctx) => {
   if (!media) return fail("Média introuvable", 404, "NOT_FOUND");
   if (media.ownerId !== userId) return fail("Accès refusé", 403, "FORBIDDEN");
 
+  /*
+   * 🐛 LE FICHIER PEUT ÊTRE PARTAGÉ (10/12/2026). Un transfert crée une
+   * nouvelle ligne qui désigne LE MÊME fichier stocké : l'effacer ici rendait
+   * illisibles toutes les copies transférées, chez les autres. On ne l'efface
+   * que s'il n'est plus désigné par aucune autre ligne — la règle de la
+   * console (`supprimerMedia`, `lib/gestion/plateforme.ts`).
+   */
+  await prisma.mediaFile.delete({ where: { id } });
+  const encorePartage = await prisma.mediaFile.count({ where: { url: media.url, espace: media.espace } });
   // ⚠️ AVEC SON ESPACE. Un média public effacé dans le bucket privé ne
   // disparaîtrait de nulle part, et resterait lisible de tout Internet — le
   // pire des deux mondes.
-  await deleteStored(media.url, media.espace);
-  await prisma.mediaFile.delete({ where: { id } });
+  if (encorePartage === 0) await deleteStored(media.url, media.espace);
 
   return NextResponse.json({ ok: true }, { status: 200 });
 });
