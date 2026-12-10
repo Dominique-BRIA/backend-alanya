@@ -101,14 +101,20 @@ export async function marquerVue(fenetreId: bigint, userId: string): Promise<voi
 export const DOSSIER_APK = path.join(process.cwd(), "storage", "application");
 
 export function cheminApk(fichier: string): string {
-  // Le nom vient de nous (`alanya-<build>.apk`) ; on refuse tout le reste.
-  if (!/^alanya-\d{1,10}\.apk$/.test(fichier)) throw new Error("Nom d'APK inattendu");
+  // Le nom vient de nous (`alanya-<build>.apk`, ou `alanya-<build>-32bits.apk`
+  // pour les anciens téléphones) ; on refuse tout le reste.
+  if (!/^alanya-\d{1,10}(-32bits)?\.apk$/.test(fichier)) throw new Error("Nom d'APK inattendu");
   return path.join(DOSSIER_APK, fichier);
 }
 
-export async function rangerApk(octets: Uint8Array, build: number) {
+/**
+ * `ancien` : la version 32 bits, pour les anciens téléphones (10/12/2026). La
+ * version principale est en 64 bits depuis que la CI construit un APK par
+ * type de processeur.
+ */
+export async function rangerApk(octets: Uint8Array, build: number, ancien = false) {
   await mkdir(DOSSIER_APK, { recursive: true });
-  const fichier = `alanya-${build}.apk`;
+  const fichier = `alanya-${build}${ancien ? "-32bits" : ""}.apk`;
   const provisoire = path.join(DOSSIER_APK, `.${fichier}.${process.pid}.part`);
   await writeFile(provisoire, octets);
   await rename(provisoire, cheminApk(fichier));
@@ -129,6 +135,10 @@ export function ressembleAUnApk(octets: Uint8Array): boolean {
 
 /** Le numéro de construction tiré du nom donné par la CI (`alanya-245.apk`). */
 export function buildDepuisNom(nom: string): number | null {
+  // `alanya-805.apk`, `alanya-805-32bits.apk` (10/12/2026) : le numéro qui suit
+  // « alanya- » d'abord — sans quoi « 32bits » se lirait 32.
+  const ci = /alanya-(\d{1,7})(?:-32bits)?\.apk$/i.exec(nom);
+  if (ci) return Number(ci[1]);
   const m = /(?:^|[^\d])(\d{1,7})(?:[^\d]*)\.apk$/i.exec(nom);
   return m ? Number(m[1]) : null;
 }

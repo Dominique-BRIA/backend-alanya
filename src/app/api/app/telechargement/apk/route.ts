@@ -22,19 +22,23 @@ import { reglagesApplication } from "@/lib/version-client";
 export async function GET(req: Request) {
   const { apk } = await reglagesApplication({ frais: true });
   if (!apk) return fail("Aucune version à télécharger", 404, "NOT_FOUND");
+  // `?type=ancien` : la version 32 bits des anciens téléphones (10/12/2026).
+  const ancien = new URL(req.url).searchParams.get("type") === "ancien";
+  const fichier = ancien ? apk.ancien : apk;
+  if (!fichier) return fail("Aucune version pour les anciens téléphones", 404, "NOT_FOUND");
   let chemin: string;
   let taille: number;
   try {
-    chemin = cheminApk(apk.fichier);
+    chemin = cheminApk(fichier.fichier);
     taille = (await stat(chemin)).size;
   } catch {
     return fail("Aucune version à télécharger", 404, "NOT_FOUND");
   }
 
-  const etag = `"${apk.sha256}"`;
+  const etag = `"${fichier.sha256}"`;
   const communs = {
     "Content-Type": "application/vnd.android.package-archive",
-    "Content-Disposition": `attachment; filename="Alanya-Work-${apk.build}.apk"`,
+    "Content-Disposition": `attachment; filename="Alanya-Work-${apk.build}${ancien ? "-anciens-telephones" : ""}.apk"`,
     "Accept-Ranges": "bytes",
     ETag: etag,
     "Cache-Control": "no-store",

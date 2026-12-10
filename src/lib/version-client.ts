@@ -84,6 +84,13 @@ export interface ApkDepose {
   taille: number;
   sha256: string;
   deposeLe: string;
+  /**
+   * La version 32 bits du même numéro, pour les anciens téléphones
+   * (10/12/2026). Depuis que la CI construit un APK par type de processeur,
+   * le fichier principal est en 64 bits — presque tous les téléphones en
+   * service — et pèse le tiers de l'ancien APK universel.
+   */
+  ancien?: { fichier: string; taille: number; sha256: string } | null;
 }
 
 const DUREE_CACHE_MS = 10_000;

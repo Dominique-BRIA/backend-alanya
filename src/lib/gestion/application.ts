@@ -81,10 +81,31 @@ export async function deposerApk(form: FormData, session: SessionAdmin) {
   if (!ressembleAUnApk(octets)) throw new ErreurAdmin(400, "Ce fichier n'est pas un APK", "VALIDATION");
 
   const precedent = await lireApk();
+  /*
+   * LA VERSION DES ANCIENS TÉLÉPHONES (10/12/2026) : `variante=ancien` dépose
+   * le 32 bits À CÔTÉ du principal, pour le MÊME numéro de construction —
+   * deux numéros différents feraient proposer deux versions de l'application.
+   */
+  if (String(form.get("variante") ?? "") === "ancien") {
+    if (!precedent) throw new ErreurAdmin(409, "Déposez d'abord la version principale (64 bits)", "PRINCIPAL_REQUIS");
+    if (precedent.build !== build) {
+      throw new ErreurAdmin(409, `La version principale est la ${precedent.build} : déposez le 32 bits du même numéro`, "BUILD_DIFFERENT");
+    }
+    const range = await rangerApk(octets, build, true);
+    const apk: ApkDepose = { ...precedent, ancien: range };
+    await ecrireReglage(CLE_APK, apk, session);
+    if (precedent.ancien && precedent.ancien.fichier !== range.fichier) await effacerApk(precedent.ancien.fichier);
+    oublierReglagesApplication();
+    session.audit = { motif: `APK anciens téléphones déposé, construction ${build}` };
+    return apk;
+  }
   const range = await rangerApk(octets, build);
-  const apk: ApkDepose = { ...range, build, version, deposeLe: new Date().toISOString() };
+  // Un nouveau numéro principal retire l'ancien 32 bits, qui ne lui correspond plus.
+  const ancien = precedent?.ancien && precedent.build === build ? precedent.ancien : null;
+  const apk: ApkDepose = { ...range, build, version, deposeLe: new Date().toISOString(), ancien };
   await ecrireReglage(CLE_APK, apk, session);
   if (precedent && precedent.fichier !== apk.fichier) await effacerApk(precedent.fichier);
+  if (precedent?.ancien && !ancien) await effacerApk(precedent.ancien.fichier);
   oublierReglagesApplication();
   session.audit = { motif: `APK déposé, construction ${build}` };
   return apk;

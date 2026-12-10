@@ -19,6 +19,10 @@ export async function GET() {
           sha256: apk.sha256,
           deposeLe: apk.deposeLe,
           lien: "/api/app/telechargement/apk",
+          // La version des anciens téléphones (32 bits), quand elle est déposée.
+          ancien: apk.ancien
+            ? { taille: apk.ancien.taille, sha256: apk.ancien.sha256, lien: "/api/app/telechargement/apk?type=ancien" }
+            : null,
         }
       : null,
     lienPlayStore: reglages.lienPlayStore,
