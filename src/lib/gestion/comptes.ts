@@ -66,6 +66,8 @@ export function presenterCompteDetail(u: CompteAvecPays) {
     paysPrefix: u.pays?.prefix ?? "",
     mobile: u.mobile,
     appareilTotal: u.appareilTotal,
+    // Le téléphone compte pour un : le reste va au web (`sessions.ts`).
+    sessionsWeb: Math.max(1, (u.appareilTotal || 2) - 1),
     idCompany: u.idCompany,
   };
 }
@@ -257,6 +259,26 @@ export const GENRE_OFFICIEL = 2;
  *   - révoquer l'officiel lui retire le logo d'Alanya, et chez nous aussi
  *     `type_compte = 5`, que lisent les portes du refus de réponse.
  */
+/**
+ * LE NOMBRE DE SESSIONS WEB D'UN COMPTE (10/12/2026, décision du user).
+ *
+ * Par défaut, un compte s'ouvre sur un téléphone ET un navigateur
+ * (`appareil_total` = 2). La console règle le nombre de NAVIGATEURS, de 1 à
+ * 10 ; le téléphone reste plafonné à un (`limiteDeLaFamille`). Une baisse ne
+ * ferme rien sur-le-champ : la prochaine connexion web évince les plus
+ * anciennes, comme d'habitude.
+ */
+export async function changerSessionsWeb(id: string, brut: unknown, session: SessionAdmin) {
+  const n = Number((brut as { sessionsWeb?: unknown } | null)?.sessionsWeb);
+  if (!Number.isInteger(n) || n < 1 || n > 10) {
+    throw new ErreurAdmin(400, "sessionsWeb doit être un entier de 1 à 10", "VALIDATION");
+  }
+  const u = await compteRequis(id);
+  await prisma.user.update({ where: { id }, data: { appareilTotal: n + 1 } });
+  session.audit = { motif: `sessions web : ${Math.max(1, (u.appareilTotal || 2) - 1)} → ${n}` };
+  return { sessionsWeb: n, appareilTotal: n + 1 };
+}
+
 export async function changerSocle(id: string, brut: unknown) {
   const corps = (brut ?? {}) as { accountType?: unknown; account_type?: unknown };
   const valeur = corps.accountType ?? corps.account_type;

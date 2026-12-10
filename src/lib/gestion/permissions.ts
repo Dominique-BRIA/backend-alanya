@@ -70,6 +70,8 @@ const PERMISSIONS_SUPER_ADMIN_SEUL = [
   "users.unban",
   "users.role",
   "users.socle",
+  // Le nombre de sessions web d'un compte (10/12/2026).
+  "users.sessions",
   "users.delete",
   "purges.run",
   "purges.settings",
