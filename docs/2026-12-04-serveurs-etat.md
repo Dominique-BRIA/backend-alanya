@@ -147,9 +147,12 @@ chemin les casserait tous d'un coup, sans recours à distance.
 1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
    relais ; la bascule supprime un détour réseau à chaque requête et rend l'ancien VPS inutile.
    Aucune reconstruction du web n'est nécessaire : il appelle le nom de domaine, pas une IP.
-2. **Ménage sur le backend** : le Node 22 d'apt fait doublon avec celui de nvm (c'est nvm qui
-   sert) ; le cron de 3 h 30 cite `/home/ubuntu/.nvm/versions/node/v24.23.0/bin/node`
-   **en dur**.
+2. ✅ **Ménage sur le backend (10/12)** : le paquet Node 22 n'était déjà plus installé ; son
+   dépôt (`nodesource.sources`) est retiré, gardé en `~/nodesource.sources.retire-20261210`.
+   Node = nvm v24.23.0, `/usr/local/bin/node` en est un lien. La crontab est vide depuis
+   l'arrêt de la tâche de 3 h 30 (07/12) ; l'ancienne passait déjà par ce lien. ⚠️ Lancer
+   `deployer.sh` par ssh demande de charger nvm d'abord (`. ~/.nvm/nvm.sh`), sinon pm2
+   est introuvable et le script s'arrête au redémarrage, après avoir construit.
 3. Prévenir les testeurs qui ont **ajouté l'application à leur écran d'accueil** : retirer et
    remettre le raccourci (la portée du service d'arrière-plan a changé).
 
