@@ -286,6 +286,18 @@ export const DELETE = withAuth(async (req: NextRequest, userId: string, ctx) => 
     });
   }
 
+  /*
+   * LA PERSONNE RETIRÉE L'APPREND EN DIRECT (recette du 10/12/2026), que le
+   * groupe soit chiffré ou non : un fil ouvert chez elle redemande ses
+   * messages, reçoit `PLUS_MEMBRE` (avec le nom de qui l'a retirée) et
+   * remplace sa zone de saisie par « X vous a retiré(e) de ce groupe ». Sans
+   * ce signal, elle voyait un groupe apparemment normal, devenu silencieux.
+   * Le signal ne porte que l'identifiant du groupe (règle du pont).
+   */
+  if (targetId !== userId) {
+    await previensDesPersonnes({ personnes: [targetId], type: "groupe_retire", donnees: { convId } });
+  }
+
   // Le propriétaire qui part transmet le groupe (01/11/2026).
   if (targetId === userId) await transmettrePropriete(prisma, convId, userId);
 

@@ -16,6 +16,7 @@ import {
 import { idMessageClient, lireChargeGroupe } from "@/lib/e2ee-groupe-charge";
 import { annoncerMessageChiffre } from "@/lib/e2ee-annonce";
 import { membresActifs } from "@/lib/appartenance.mjs";
+import { nomPourAvis } from "@/lib/messages-systeme";
 import { MESSAGE_REFUS_OFFICIEL } from "@/lib/compte-officiel.mjs";
 
 const PAGE_SIZE = 50;
@@ -24,6 +25,23 @@ const PAGE_SIZE = 50;
 // Historique paginé (curseur), du plus récent au plus ancien.
 export const GET = withAuth(async (req: NextRequest, userId: string, ctx) => {
   const { id: convId } = await ctx.params;
+  /*
+   * UN ANCIEN MEMBRE (recette du 10/12/2026). Il n'a plus accès, comme avant ;
+   * mais au lieu d'un refus muet, il apprend POURQUOI : l'écran remplace la
+   * zone de saisie par « vous ne faites plus partie de ce groupe ». Les
+   * messages qu'il a déjà lus restent chez lui, comme sur WhatsApp.
+   */
+  const ligne = await prisma.participant.findUnique({
+    where: { convId_userId: { convId, userId } },
+    select: { estMembre: true, excluPar: true, quitteLe: true },
+  });
+  if (ligne && !ligne.estMembre) {
+    return fail("Vous ne faites plus partie de ce groupe", 403, "PLUS_MEMBRE", {
+      exclu: ligne.excluPar !== null,
+      par: ligne.excluPar ? await nomPourAvis(ligne.excluPar) : null,
+      le: ligne.quitteLe?.toISOString() ?? null,
+    });
+  }
   await assertParticipant(convId, userId);
 
   // F10 : remet le compteur de non-lus à 0 quand l'utilisateur ouvre la conversation

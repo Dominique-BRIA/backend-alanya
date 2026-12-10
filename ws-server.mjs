@@ -5330,7 +5330,10 @@ const PONT_VERBE = /^meeting_[a-z0-9_]+$/;
 // `invitation_*` (11/11/2026) : l'invitation QR du destinataire vient d'être
 // utilisée (`invitation_utilisee` : le jeton et l'identifiant de celui qui
 // l'a prise) ; son écran remplace le code par un neuf.
-const PONT_VERBE_PERSONNES = /^(e2ee|vue_unique|connexion_web|statut|sfu|invitation)_[a-z0-9_]+$/;
+// `groupe_*` (10/12/2026) : la personne vient d'être retirée d'un groupe
+// (`groupe_retire` : l'identifiant du groupe, rien d'autre) ; son écran
+// redemande le fil et apprend par l'API qui l'a retirée.
+const PONT_VERBE_PERSONNES = /^(e2ee|vue_unique|connexion_web|statut|sfu|invitation|groupe)_[a-z0-9_]+$/;
 
 /// Comparaison a temps constant. Les deux empreintes font toujours 32 octets :
 /// `timingSafeEqual` refuse des longueurs differentes, et comparer les chaines
