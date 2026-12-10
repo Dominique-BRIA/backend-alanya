@@ -9,6 +9,8 @@
  */
 import {
   buildLitFormat2,
+  rotationArriveeRequise,
+  versionMinDue,
   calculerManquants,
   membrePretFormat2,
   motifRefusDepot,
@@ -37,19 +39,25 @@ const versions = versionsCompletes(3, [
 
 console.log("Versions dues");
 verifier("historique visible : toutes", versionsDues(versions, null), [1, 2, 3]);
-verifier("historique caché, arrivée le 10 : la 3, en vigueur à l'arrivée", versionsDues(versions, j(10)), [3]);
-verifier("historique caché, arrivée le 6 : la 2 (en vigueur) et la 3", versionsDues(versions, j(6)), [2, 3]);
-verifier("historique caché, arrivée le 12 : la 3 seulement", versionsDues(versions, j(12)), [3]);
+verifier("historique caché, arrivée le 10 : la 3 (tirée à l'arrivée)", versionsDues(versions, j(10)), [3]);
+verifier("historique caché, arrivée le 6 : la 3 seulement (façon A)", versionsDues(versions, j(6)), [3]);
+verifier("historique caché, arrivée le 12 : aucune encore", versionsDues(versions, j(12)), []);
 verifier(
-  "version sans date connue : datée de 1970, en vigueur pour un arrivant du 3",
+  "version sans date connue : datée de 1970, donc cachée à un arrivant",
   versionsDues(versionsCompletes(2, [{ version: 2, creeLe: j(5) }]), j(3)),
-  [1, 2],
+  [2],
 );
 verifier(
   "groupe chiffré après l'arrivée : toutes les versions",
   versionsDues(versions, new Date(Date.UTC(2026, 9, 20))),
   [1, 2, 3],
 );
+verifier("plus petite version due, historique visible : toutes", versionMinDue(versions, null, 3), null);
+verifier("plus petite version due, arrivé le 6 : la 3", versionMinDue(versions, j(6), 3), 3);
+verifier("plus petite version due, arrivé le 12 : aucune encore (4)", versionMinDue(versions, j(12), 3), 4);
+verifier("nouvelle version nécessaire : un arrivant du 12 n'a rien", rotationArriveeRequise(versions, [{ historiqueDepuis: null }, { historiqueDepuis: j(12) }]), true);
+verifier("pas nécessaire : l'arrivant du 10 a la 3", rotationArriveeRequise(versions, [{ historiqueDepuis: j(10) }]), false);
+verifier("pas nécessaire : groupe sans clé", rotationArriveeRequise([], [{ historiqueDepuis: j(12) }]), false);
 
 console.log("Manquants");
 const r = calculerManquants(
@@ -112,9 +120,9 @@ verifier(
 );
 verifier("passé d'un arrivant à historique caché", motifRefusDepot({ ...base, version: 2 }), "HISTORIQUE_CACHE");
 verifier(
-  "arrivant du 6 : la version en vigueur (2) est permise",
+  "arrivant du 6 : la version en vigueur à son arrivée (2) est REFUSÉE (façon A)",
   motifRefusDepot({ ...base, version: 2, membre: { historiqueDepuis: j(6) } }),
-  null,
+  "HISTORIQUE_CACHE",
 );
 verifier(
   "arrivant du 6 : la version 1 reste refusée",

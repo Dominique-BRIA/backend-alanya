@@ -11,25 +11,42 @@ export type VersionDatee = { version: number; creeLe: Date };
  *
  * Historique visible (`historiqueDepuis` nul) : toutes.
  *
- * Historique caché (`historiqueDepuis` posé à son arrivée) — 🔁 DÉCISION DU
- * USER, 10/12/2026 : « ne jamais livrer l'historique », SANS nouvelle clé à
- * chaque arrivée. Le nouveau venu reçoit la version EN VIGUEUR à son arrivée
- * (la dernière créée au plus tard à cet instant) et les suivantes. Il ne lit
- * rien d'avant parce que le serveur ne lui livre pas ces messages (filtre de
- * `GET …/messages`), et qu'aucune version plus ancienne ne lui est donnée.
- * Avant, il ne recevait que les versions créées APRÈS son arrivée, ce qui
- * supposait que l'appareil de celui qui ajoute en crée une : sans lui, le
- * nouveau venu restait sans clé.
+ * Historique caché — 🔁 FAÇON A (décision du user, 10/12/2026) : seulement
+ * les versions créées À PARTIR de son arrivée. À chaque arrivée, une nouvelle
+ * version est tirée pour tout le groupe (motif ARRIVEE) : le nouveau venu ne
+ * reçoit qu'elle et les suivantes, et ne peut RIEN déchiffrer d'avant — même
+ * si un serveur malveillant lui livrait les anciens messages. (Du 10/12 au
+ * matin, façon B : la version en vigueur à l'arrivée était aussi due.)
  */
 export function versionsDues(versions: VersionDatee[], historiqueDepuis: Date | null): number[] {
-  if (!historiqueDepuis) return versions.map((v) => v.version);
-  const arrivee = historiqueDepuis.getTime();
-  const enVigueur = versions
-    .filter((v) => v.creeLe.getTime() <= arrivee)
-    .reduce<number | null>((max, v) => (max === null || v.version > max ? v.version : max), null);
   return versions
-    .filter((v) => v.creeLe.getTime() > arrivee || v.version === enVigueur)
+    .filter((v) => !historiqueDepuis || v.creeLe.getTime() >= historiqueDepuis.getTime())
     .map((v) => v.version);
+}
+
+/**
+ * La plus petite version due à ce membre, pour que les applications filtrent
+ * ce qu'elles lui envoient par l'ancien système (le trousseau entier, sinon).
+ * `null` : toutes. `cleVersion + 1` : aucune encore (la nouvelle version
+ * n'est pas tirée).
+ */
+export function versionMinDue(versions: VersionDatee[], historiqueDepuis: Date | null, cleVersion: number): number | null {
+  if (!historiqueDepuis) return null;
+  const dues = versionsDues(versions, historiqueDepuis);
+  return dues.length ? Math.min(...dues) : cleVersion + 1;
+}
+
+/**
+ * Une nouvelle version est-elle nécessaire ? Oui quand un membre arrivé avec
+ * l'historique caché n'a encore aucune version créée depuis son arrivée :
+ * n'importe quel membre qui a les clés la tire (motif ARRIVEE).
+ */
+export function rotationArriveeRequise(
+  versions: VersionDatee[],
+  membres: { historiqueDepuis: Date | null }[],
+): boolean {
+  if (versions.length === 0) return false;
+  return membres.some((m) => m.historiqueDepuis && versionsDues(versions, m.historiqueDepuis).length === 0);
 }
 
 /**

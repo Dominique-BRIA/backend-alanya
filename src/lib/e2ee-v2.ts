@@ -5,6 +5,8 @@ import { previensDesPersonnes } from "@/lib/salle-temps-reel";
 import {
   buildLitFormat2,
   calculerManquants,
+  rotationArriveeRequise,
+  versionMinDue,
   membrePretFormat2,
   motifRefusDepot,
   versionsCompletes,
@@ -68,7 +70,7 @@ export async function groupeChiffrePour(convId: string, userId: string) {
 }
 
 /** Les versions de clé d'un groupe, avec leur date (epoch si inconnue). */
-async function versionsDuGroupe(convId: string, cleVersion: number) {
+export async function versionsDuGroupe(convId: string, cleVersion: number) {
   const lignes = await prisma.e2eeCleVersion.findMany({
     where: { convId },
     select: { version: true, creeLe: true },
@@ -100,7 +102,13 @@ export async function manquants(convId: string, cleVersion: number) {
     where: { userId: { in: membres.map((m) => m.userId) } },
     select: { userId: true, version: true, publique: true },
   });
-  return { cleVersion, ...calculerManquants(versions, membres, cles, existants) };
+  return {
+    cleVersion,
+    ...calculerManquants(versions, membres, cles, existants),
+    // Façon A (10/12/2026) : un arrivant à historique caché attend une
+    // nouvelle version — le premier appareil qui a les clés la tire.
+    rotationArrivee: rotationArriveeRequise(versions, membres),
+  };
 }
 
 /**
@@ -259,4 +267,22 @@ export async function format2Possible(convId: string): Promise<boolean> {
       appareilsAJour: aJour.get(u) ?? 0,
     }),
   );
+}
+
+/**
+ * FAÇON A (10/12/2026) : faut-il une nouvelle version pour un arrivant, et la
+ * plus petite version due à chaque membre (pour filtrer l'ancien système).
+ */
+export async function etatArrivees(convId: string, cleVersion: number) {
+  const [versions, membres] = await Promise.all([
+    versionsDuGroupe(convId, cleVersion),
+    prisma.participant.findMany({
+      where: { convId, ...MEMBRE_ACTIF },
+      select: { userId: true, historiqueDepuis: true },
+    }),
+  ]);
+  return {
+    rotationArrivee: rotationArriveeRequise(versions, membres),
+    versionMin: new Map(membres.map((m) => [m.userId, versionMinDue(versions, m.historiqueDepuis, cleVersion)])),
+  };
 }

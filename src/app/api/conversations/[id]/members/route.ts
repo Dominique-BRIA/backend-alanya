@@ -8,7 +8,7 @@ import { isGroupAdmin } from "@/lib/groups";
 import { proprietaireEffectif, transmettrePropriete } from "@/lib/groupe-droits.mjs";
 import { integrerMembres, peutPartagerLien, refusChiffrement } from "@/lib/groupe-adhesion";
 import { previensDesPersonnes } from "@/lib/salle-temps-reel";
-import { previensManquants } from "@/lib/e2ee-v2";
+import { etatArrivees, previensManquants } from "@/lib/e2ee-v2";
 import { nomAffichage } from "@/lib/display-name.mjs";
 import { deposerMessageSysteme, nomPourAvis } from "@/lib/messages-systeme";
 import { avatarPublicUrl } from "@/lib/avatar";
@@ -36,6 +36,9 @@ export const GET = withAuth(async (_req: NextRequest, userId: string, ctx) => {
   const demandesEnAttente = jeSuisAdmin
     ? await prisma.demandeAdhesion.count({ where: { convId, statut: "attente" } })
     : 0;
+  // Façon A (10/12/2026) : la plus petite version de clé due à chaque membre,
+  // pour que l'ancien système ne donne pas le passé à un arrivant.
+  const arrivees = conv.e2eeActif ? await etatArrivees(convId, conv.cleVersion) : null;
 
   return ok({
     /*
@@ -70,6 +73,12 @@ export const GET = withAuth(async (_req: NextRequest, userId: string, ctx) => {
       // Le propriétaire garde le rôle ADMIN ; ce drapeau le distingue.
       estProprietaire: p.userId === proprietaire,
       joinedAt: p.joinedAt,
+      /*
+       * FAÇON A (10/12/2026) : la plus petite version de clé de groupe due à
+       * ce membre. `null` : toutes. Les applications ne lui envoient, par
+       * l'ancien système, que les versions à partir de celle-ci.
+       */
+      versionMinCle: arrivees?.versionMin.get(p.userId) ?? null,
       /*
        * JUSQU'OÙ CE MEMBRE A LU. Même ajout que dans `GET /api/conversations`
        * (`8ad8fbf`), pour la même raison — et il manquait ICI, alors que c'est
@@ -195,6 +204,12 @@ export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
   return ok({
     message: `${toAdd.length} membre(s) ajouté(s)`,
     added: toAdd.map((u) => u.publicNumber),
+    /*
+     * FAÇON A (10/12/2026) : historique caché → l'appareil qui vient
+     * d'ajouter tire une nouvelle clé pour tout le groupe (motif ARRIVEE), au
+     * lieu de donner la clé en cours aux nouveaux.
+     */
+    rotationRequise: conv.e2eeActif && conv.historiqueCacheNouveaux && toAdd.length > 0,
   });
 });
 
