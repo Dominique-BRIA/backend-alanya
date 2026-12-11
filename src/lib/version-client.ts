@@ -63,6 +63,8 @@ export interface ReglagesApplication {
   refuserSansVersion: boolean;
   /** La fiche Play Store, quand l'application y sera publiée. */
   lienPlayStore: string | null;
+  /** La fiche App Store, quand la version iPhone y sera publiée (11/12/2026). */
+  lienAppStore?: string | null;
   /** Le texte de l'écran de mise à jour ; vide : texte par défaut. */
   messageMiseAJour: string | null;
 }
@@ -73,6 +75,7 @@ export const REGLAGES_PAR_DEFAUT: ReglagesApplication = {
   buildMinWeb: null,
   refuserSansVersion: false,
   lienPlayStore: null,
+  lienAppStore: null,
   messageMiseAJour: null,
 };
 
@@ -149,6 +152,8 @@ export interface MiseAJour {
   derniereVersion: string | null;
   lienTelechargement: string | null;
   lienPlayStore: string | null;
+  /** Pour un iPhone seulement : sa fiche App Store (il n'installe pas d'APK). */
+  lienAppStore: string | null;
   message: string | null;
 }
 
@@ -181,6 +186,7 @@ export function etatMiseAJour(
     derniereVersion: dernier?.version ?? null,
     lienTelechargement: v?.plateforme === "android" ? lienPageTelechargement() : null,
     lienPlayStore: v?.plateforme === "android" ? reglages.lienPlayStore : null,
+    lienAppStore: v?.plateforme === "ios" ? (reglages.lienAppStore ?? null) : null,
     message: reglages.messageMiseAJour,
   };
 }

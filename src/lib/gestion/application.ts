@@ -31,6 +31,7 @@ const reglagesSchema = z
     buildMinWeb: buildOuNul,
     refuserSansVersion: z.boolean(),
     lienPlayStore: z.union([z.string().trim().url().max(300).startsWith("https://"), z.literal(""), z.null()]),
+    lienAppStore: z.union([z.string().trim().url().max(300).startsWith("https://"), z.literal(""), z.null()]),
     messageMiseAJour: z.union([z.string().trim().max(500), z.null()]),
   })
   .partial();
@@ -44,6 +45,7 @@ export async function modifierReglagesApplication(brut: unknown, session: Sessio
   if (!r.success) throw new ErreurAdmin(400, "Réglages invalides", "VALIDATION");
   const suivant: ReglagesApplication = { ...(await lireReglagesApplication()), ...r.data };
   if (suivant.lienPlayStore === "") suivant.lienPlayStore = null;
+  if (suivant.lienAppStore === "") suivant.lienAppStore = null;
   if (suivant.messageMiseAJour === "") suivant.messageMiseAJour = null;
   session.audit = {
     motif: r.data.refuserSansVersion === undefined ? null
