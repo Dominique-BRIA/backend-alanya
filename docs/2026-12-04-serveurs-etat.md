@@ -186,7 +186,8 @@ chemin les casserait tous d'un coup, sans recours à distance.
   appliquée par le déploiement : colonnes `bouton2_*`) ; le démarrage sert `boutons` et garde
   `bouton`. Site `66825d0` et console `9cd9a9c` déployés : aperçu sur téléphone des fenêtres et
   de la mise à jour obligatoire, icône d'onglet Alanya pour la console. Le téléphone affichera
-  le second bouton à partir de l'APK suivante (809).
+  le second bouton à partir de l'APK 809.
+- **APK 809 publiée** (fenêtres à deux boutons sur le téléphone), 808 retirée.
 
 ## Reste à faire
 
