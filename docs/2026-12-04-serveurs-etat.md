@@ -161,6 +161,19 @@ chemin les casserait tous d'un coup, sans recours à distance.
   un fichier partagé n'est plus effacé tant qu'une ligne le désigne
   (`DELETE /api/media/:id`, suppression d'un groupe depuis la console).
 
+- **Serveur de la base : HTTPS pour `partners.alanya.cloud`** (la plateforme
+  partenaires, que le collègue viendra héberger). nginx + certbot ; certificat
+  Let's Encrypt jusqu'au 11/03/2027, renouvellement automatique vérifié
+  (`certbot renew --dry-run`) ; HTTP redirigé vers HTTPS ; page d'attente neutre
+  dans `/var/www/partners`, bloc `/etc/nginx/sites-available/partners-alanya-cloud`.
+  Pare-feu : 80 et 443 ouverts ; la base et PgBouncer n'écoutent toujours que
+  sur le tunnel et en local.
+- **Agent OVH « OneApp Executor » arrêté** sur le serveur de la base (accord du
+  user) : il occupait le port 80. Dossier déplacé en `~/oneapp.arrete-20261211` ;
+  son lanceur cloud-init (`/var/lib/cloud/scripts/per-instance/10-oneapp-launch`)
+  ne s'exécute qu'à la première installation.
+- **APK 807 publié** en deux morceaux (64 bits 97 Mo, 32 bits 83 Mo).
+
 ## Reste à faire
 
 1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
