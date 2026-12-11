@@ -188,6 +188,12 @@ chemin les casserait tous d'un coup, sans recours à distance.
   de la mise à jour obligatoire, icône d'onglet Alanya pour la console. Le téléphone affichera
   le second bouton à partir de l'APK 809.
 - **APK 809 publiée** (fenêtres à deux boutons sur le téléphone), 808 retirée.
+- **Serveur `fe1678e` déployé** : média, son du répondeur et export (`?token=`) refusés dès
+  que la session est fermée (`requireUserOuvertOuJeton`) — plus de délai de 15 min. Garde
+  des membres : 3 exceptions justifiées. **Site `3f096d8`** : barre latérale repliée avec
+  « Changer de compte » et « Se déconnecter », « Plus tard » d'une demande de clé tenu 24 h.
+- **Demandes de clé qui revenaient chaque jour** (`e2ee_demandes_cle` : un téléphone servi deux
+  fois, jamais livré) : la clé temporaire est rangée dans le coffre du téléphone depuis l'APK 810.
 
 ## Reste à faire
 
