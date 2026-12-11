@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { nomAffichage } from "@/lib/display-name.mjs";
 import { serieJours, type periode } from "./outils";
+import { INSCRIPTION_INACHEVEE } from "@/lib/inscriptions-inachevees";
 
 /**
  * LES STATISTIQUES DE LA CONSOLE (tableau de bord, analyses), 16/10/2026.
@@ -26,7 +27,8 @@ const ratio = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10
 export async function tableauDeBord(p: Periode) {
   const [totalUsers, onlineUsers, bannedUsers, messagesPeriod, callsPeriod, statusesPeriod, inscriptions, activite, pays, top] =
     await Promise.all([
-      prisma.user.count({ where: { isDelete: false } }),
+      // Sans les inscriptions inachevées (11/12/2026) : ce ne sont pas des utilisateurs.
+      prisma.user.count({ where: { isDelete: false, NOT: INSCRIPTION_INACHEVEE } }),
       prisma.user.count({ where: { isDelete: false, isOnline: 1 } }),
       prisma.user.count({ where: { isDelete: false, exclus: 1 } }),
       prisma.message.count({ where: { createdAt: { gte: p.from, lte: p.to } } }),
@@ -155,7 +157,7 @@ export async function analyses(p: Periode) {
       select: { IDparticipant: true, idMeeting: true, start_time: true, duree: true },
     }),
     prisma.user.groupBy({ by: ["typeCompte"], where: { isDelete: false }, _count: { _all: true } }),
-    prisma.user.count({ where: { isDelete: false, createdAt: entre } }),
+    prisma.user.count({ where: { isDelete: false, createdAt: entre, NOT: INSCRIPTION_INACHEVEE } }),
     prisma.user.count({ where: { isDelete: false, exclus: 1 } }),
     prisma.user.count({ where: { isDelete: false } }),
     prisma.userAccess.groupBy({ by: ["osSystem"], where: { dateLogin: entre }, _count: { _all: true } }),

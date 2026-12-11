@@ -5,6 +5,7 @@ import { effacerDefinitivement } from "@/modules/media/storage";
 import { ErreurAdmin } from "./reponses";
 import { auteur, ecrireReglage, lireReglage } from "./outils";
 import { type SessionAdmin } from "./session";
+import { inacheveesAvant } from "@/lib/inscriptions-inachevees";
 
 /**
  * LES PURGES DE RÉTENTION, pilotées depuis la console (16/10/2026).
@@ -39,6 +40,27 @@ interface Purge {
 
 const ilYA = (n: number, unite: "jours" | "heures") => new Date(Date.now() - n * (unite === "jours" ? 86_400_000 : 3_600_000));
 
+/**
+ * Efface les inscriptions inachevées commencées avant `avant` (11/12/2026).
+ * Leur numéro Alanya redevient libre. Un compte qui refuse de partir (lien
+ * inattendu en base) est laissé, et compté à part.
+ */
+export async function purgerInscriptionsInachevees(avant: Date) {
+  const cibles = await prisma.user.findMany({ where: inacheveesAvant(avant), select: { id: true }, take: 1000 });
+  let comptes = 0;
+  let gardes = 0;
+  for (const c of cibles) {
+    try {
+      // Revérifié dans la suppression même : un compte terminé entre-temps reste.
+      const r = await prisma.user.deleteMany({ where: { id: c.id, ...inacheveesAvant(avant) } });
+      comptes += r.count;
+    } catch {
+      gardes++;
+    }
+  }
+  return { comptes, gardes };
+}
+
 const PURGES: Purge[] = [
   {
     name: "statuts",
@@ -64,6 +86,16 @@ const PURGES: Purge[] = [
       const r = await prisma.status.deleteMany({ where: { id: { in: cibles.map((s) => s.id) } } });
       return { statuts: r.count, fichiers };
     },
+  },
+  {
+    name: "inscriptions-inachevees",
+    label: "Inscriptions inachevées",
+    description:
+      "Efface les comptes dont l'inscription s'est arrêtée avant le nom et le mot de passe : jamais connectés, sans session, message ni conversation. Leur numéro redevient libre. Les enseignes et le compte officiel ne sont jamais concernés.",
+    boutons: [{ key: "jours", label: "Délai après le début de l'inscription", unit: "jours", min: 1, max: 90, defaut: 7 }],
+    activeParDefaut: true,
+    volumes: async (o) => ({ comptes: await prisma.user.count({ where: inacheveesAvant(ilYA(o.jours, "jours")) }) }),
+    executer: async (o) => purgerInscriptionsInachevees(ilYA(o.jours, "jours")),
   },
   {
     name: "vues-uniques",

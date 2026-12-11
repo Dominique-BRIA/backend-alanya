@@ -1,0 +1,35 @@
+import { type Prisma } from "@prisma/client";
+
+/**
+ * LES INSCRIPTIONS INACHEVÉES (11/12/2026).
+ *
+ * Le compte naît à la PREMIÈRE étape de l'inscription (le numéro, avec ou sans
+ * adresse : `/api/auth/register`, `/api/auth/verify`), et ne devient
+ * utilisable qu'à la seconde (`/api/auth/setup` : nom et mot de passe). Qui
+ * s'arrête entre les deux laisse un compte vide : sans nom, sans mot de passe,
+ * jamais connecté. Le 11/12/2026, 29 comptes sur 317 en production.
+ *
+ * 🔴 LE FILTRE EST VOLONTAIREMENT ÉTROIT. Les enseignes et le compte officiel
+ * sont créés eux aussi SANS mot de passe : ils sont écartés par leur type
+ * (`typeCompte = 0`, compte personnel seulement). Et rien n'est retenu qui
+ * porte la moindre trace d'usage : session, message, conversation, version
+ * d'application, nom ou pseudo.
+ */
+export const INSCRIPTION_INACHEVEE: Prisma.UserWhereInput = {
+  typeCompte: 0,
+  passwordHash: null,
+  lastSeen: null,
+  AND: [
+    { OR: [{ nom: null }, { nom: "" }] },
+    { OR: [{ pseudo: null }, { pseudo: "" }] },
+  ],
+  refreshTokens: { none: {} },
+  participations: { none: {} },
+  sentMessages: { none: {} },
+  appareilsVersions: { none: {} },
+};
+
+/** Les inscriptions inachevées commencées avant `avant` : celles qu'on peut effacer. */
+export function inacheveesAvant(avant: Date): Prisma.UserWhereInput {
+  return { ...INSCRIPTION_INACHEVEE, createdAt: { lt: avant } };
+}

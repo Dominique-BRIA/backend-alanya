@@ -12,6 +12,7 @@ import { ErreurAdmin } from "./reponses";
 import { auteur, type pagination } from "./outils";
 import { type SessionAdmin } from "./session";
 import { ROLE_ADMIN, ROLE_SUPER_ADMIN, ROLE_UTILISATEUR } from "./permissions";
+import { INSCRIPTION_INACHEVEE } from "@/lib/inscriptions-inachevees";
 
 /**
  * LES COMPTES vus de la console de gestion (16/10/2026).
@@ -55,6 +56,8 @@ export function presenterCompte(u: CompteAvecPays) {
     createdAt: u.createdAt,
     paysLibelle: u.pays?.libelle ?? null,
     actif: u.actif === 1,
+    /** Inscription arrêtée avant le nom et le mot de passe (11/12/2026). */
+    inscriptionInachevee: u.typeCompte === 0 && !u.passwordHash && !u.lastSeen && !u.nom && !u.pseudo,
   };
 }
 
@@ -93,6 +96,14 @@ export function filtreComptes(p: URLSearchParams): Prisma.UserWhereInput {
       ],
     });
   }
+  /*
+   * LES INSCRIPTIONS INACHEVÉES (11/12/2026) : masquées par défaut — elles ne
+   * sont pas des utilisateurs, et gonflaient le total. `inachevees=seules`
+   * les montre seules, `inachevees=toutes` montre tout.
+   */
+  const inachevees = p.get("inachevees");
+  if (inachevees === "seules") et.push(INSCRIPTION_INACHEVEE);
+  else if (inachevees !== "toutes") et.push({ NOT: INSCRIPTION_INACHEVEE });
   const statut = p.get("status");
   if (statut === "online") et.push({ isOnline: 1 });
   else if (statut === "banned") et.push({ exclus: 1 });
