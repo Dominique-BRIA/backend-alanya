@@ -200,6 +200,11 @@ chemin les casserait tous d'un coup, sans recours à distance.
   statistiques par plateforme, comptes par version (`GET /api/admin/application/versions`),
   versions dans la fiche utilisateur ; lien de la fiche App Store (`lienAppStore`). Aucune
   migration. Branche iPhone `feat/ios` alignée (mobile `19b1b85`, serveur `c1e73a4`), non déployée.
+- **Inscriptions inachevées** (serveur `8202b08`, console `2dcb7a5`, déployés le 11/12) : compte
+  créé à l'étape du numéro, jamais terminé (ni nom ni mot de passe). Masquées dans la console et
+  le tableau de bord, filtre dédié, et nouvelle purge « Inscriptions inachevées » (activée, 7 jours,
+  conversation de bienvenue effacée avec le compte). Au déploiement : 29 en base, 28 au-delà de
+  7 jours — effacées au premier passage horaire des purges, ou par « Purger maintenant ».
 
 ## Reste à faire
 
