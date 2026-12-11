@@ -5,6 +5,7 @@ import { ErreurAdmin } from "@/lib/gestion/reponses";
 import { auteur, ecrireReglage, lireReglage } from "@/lib/gestion/outils";
 import { type SessionAdmin } from "@/lib/gestion/session";
 import { lireCriteres } from "@/lib/gestion/diffusions";
+import { buildPlausible, messageFormat, statistiquesVersions, versionsConnues, type Plateforme } from "@/lib/gestion/versions";
 import { buildDepuisNom, effacerApk, rangerApk, ressembleAUnApk } from "@/lib/fenetres-app";
 import {
   CLE_APK,
@@ -34,7 +35,15 @@ const reglagesSchema = z
     lienAppStore: z.union([z.string().trim().url().max(300).startsWith("https://"), z.literal(""), z.null()]),
     messageMiseAJour: z.union([z.string().trim().max(500), z.null()]),
   })
-  .partial();
+  .partial()
+  // Le FORMAT de chaque version minimale, selon sa plateforme (11/12/2026) :
+  // un numéro Android à la place de celui du site bloquerait tout le monde.
+  .superRefine((r, ctx) => {
+    for (const [cle, p] of [["buildMinAndroid", "android"], ["buildMinIos", "ios"], ["buildMinWeb", "web"]] as const) {
+      const b = r[cle];
+      if (b != null && !buildPlausible(p, b)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: messageFormat(p) });
+    }
+  });
 
 export async function lireReglagesApplication() {
   return (await lireReglage<ReglagesApplication>(CLE_REGLAGES_APPLICATION, REGLAGES_PAR_DEFAUT)).valeur;
@@ -42,7 +51,7 @@ export async function lireReglagesApplication() {
 
 export async function modifierReglagesApplication(brut: unknown, session: SessionAdmin) {
   const r = reglagesSchema.safeParse(brut);
-  if (!r.success) throw new ErreurAdmin(400, "Réglages invalides", "VALIDATION");
+  if (!r.success) throw new ErreurAdmin(400, r.error.issues[0]?.message ?? "Réglages invalides", "VALIDATION");
   const suivant: ReglagesApplication = { ...(await lireReglagesApplication()), ...r.data };
   if (suivant.lienPlayStore === "") suivant.lienPlayStore = null;
   if (suivant.lienAppStore === "") suivant.lienAppStore = null;
@@ -155,7 +164,9 @@ export async function versionsEnService(jours = 30) {
 
 export async function etatApplication() {
   const [reglages, apk, versions] = await Promise.all([lireReglagesApplication(), lireApk(), versionsEnService()]);
-  return { reglages, apk, versions, lienTelechargement: lienPageTelechargement() };
+  // Les versions connues (listes déroulantes) et les statistiques (11/12/2026).
+  const [connues, statistiques] = await Promise.all([versionsConnues(apk), statistiquesVersions(apk, versions.jours)]);
+  return { reglages, apk, versions, connues, statistiques, lienTelechargement: lienPageTelechargement() };
 }
 
 /* ══════════════ Fenêtres ══════════════ */
@@ -187,6 +198,23 @@ const fenetreSchema = z
     }
     if (f.bouton2Action === "lien" && !f.bouton2Lien) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Le second bouton « lien » demande une adresse https" });
+    }
+    /*
+     * 🔴 UNE PLAGE DE VERSIONS NE VAUT QUE POUR UNE PLATEFORME (11/12/2026) :
+     * Android compte 809, le site 29 950 184 — une même plage n'a de sens que
+     * pour l'une ou l'autre.
+     */
+    if (f.buildMin != null || f.buildMax != null) {
+      const ps = [...new Set(f.plateformes)];
+      if (ps.length !== 1) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Pour viser des versions, choisissez une seule plateforme" });
+      } else {
+        for (const b of [f.buildMin, f.buildMax]) {
+          if (b != null && !buildPlausible(ps[0] as Plateforme, b)) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: messageFormat(ps[0] as Plateforme) });
+          }
+        }
+      }
     }
     if (f.buildMin != null && f.buildMax != null && f.buildMin > f.buildMax) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Version minimale au-dessus de la maximale" });
