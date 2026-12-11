@@ -9,7 +9,9 @@
  */
 import {
   buildLitFormat2,
+  buildSaitTourner,
   rotationArriveeRequise,
+  rotationRequise,
   versionMinDue,
   calculerManquants,
   membrePretFormat2,
@@ -58,6 +60,15 @@ verifier("plus petite version due, arrivé le 12 : aucune encore (4)", versionMi
 verifier("nouvelle version nécessaire : un arrivant du 12 n'a rien", rotationArriveeRequise(versions, [{ historiqueDepuis: null }, { historiqueDepuis: j(12) }]), true);
 verifier("pas nécessaire : l'arrivant du 10 a la 3", rotationArriveeRequise(versions, [{ historiqueDepuis: j(10) }]), false);
 verifier("pas nécessaire : groupe sans clé", rotationArriveeRequise([], [{ historiqueDepuis: j(12) }]), false);
+
+verifier("départ APRÈS la dernière version : nouvelle clé", rotationRequise(versions, [], [{ quitteLe: j(12) }]), true);
+verifier("départ AVANT la dernière version : rien", rotationRequise(versions, [], [{ quitteLe: j(8) }]), false);
+verifier("départ sans date : rien", rotationRequise(versions, [], [{ quitteLe: null }]), false);
+verifier("téléphone 807 sait tourner", buildSaitTourner("android", 807), true);
+verifier("téléphone 806 ne sait pas", buildSaitTourner("android", 806), false);
+verifier("site du 11/12 06:14 sait tourner", buildSaitTourner("web", 29949494), true);
+verifier("site plus ancien ne sait pas", buildSaitTourner("web", 29949000), false);
+verifier("construction de développement : oui", buildSaitTourner("web", 0), true);
 
 console.log("Manquants");
 const r = calculerManquants(

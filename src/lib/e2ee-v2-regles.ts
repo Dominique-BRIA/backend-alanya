@@ -37,16 +37,46 @@ export function versionMinDue(versions: VersionDatee[], historiqueDepuis: Date |
 }
 
 /**
- * Une nouvelle version est-elle nécessaire ? Oui quand un membre arrivé avec
- * l'historique caché n'a encore aucune version créée depuis son arrivée :
- * n'importe quel membre qui a les clés la tire (motif ARRIVEE).
+ * Une nouvelle version est-elle nécessaire ? (façon A, 10-11/12/2026)
+ *
+ *   · ARRIVÉE : un membre arrivé avec l'historique caché n'a encore aucune
+ *     version créée depuis son arrivée ;
+ *   · DÉPART (décision du user, 11/12/2026) : quelqu'un a quitté le groupe, ou
+ *     en a été exclu, APRÈS la création de la version en cours — il la connaît.
+ *
+ * N'importe quel membre qui a les clés la tire (motif ARRIVEE ou DEPART).
  */
-export function rotationArriveeRequise(
+export function rotationRequise(
   versions: VersionDatee[],
   membres: { historiqueDepuis: Date | null }[],
+  departs: { quitteLe: Date | null }[] = [],
 ): boolean {
   if (versions.length === 0) return false;
-  return membres.some((m) => m.historiqueDepuis && versionsDues(versions, m.historiqueDepuis).length === 0);
+  const arrivee = membres.some((m) => m.historiqueDepuis && versionsDues(versions, m.historiqueDepuis).length === 0);
+  if (arrivee) return true;
+  const derniere = Math.max(...versions.map((v) => v.creeLe.getTime()));
+  return departs.some((d) => d.quitteLe !== null && d.quitteLe.getTime() > derniere);
+}
+
+/** Ancien nom, gardé pour les appels existants : la rotation due aux seules arrivées. */
+export function rotationArriveeRequise(versions: VersionDatee[], membres: { historiqueDepuis: Date | null }[]): boolean {
+  return rotationRequise(versions, membres, []);
+}
+
+/**
+ * Les applications qui savent TIRER une nouvelle version d'elles-mêmes
+ * (rattrapage, 11/12/2026) : le téléphone à partir du n° 807, le site à partir
+ * de sa construction du 11/12 à 06:14. Le serveur ne refuse un message écrit
+ * avec une version périmée que si un membre en a une — sinon personne ne
+ * pourrait la tirer, et le groupe serait bloqué.
+ */
+export const BUILD_MIN_ROTATION: Record<string, number> = { android: 807, web: 29949494 };
+
+export function buildSaitTourner(plateforme: string, build: number | null): boolean {
+  if (build === null) return false;
+  if (build === 0) return true; // construction de développement
+  const min = BUILD_MIN_ROTATION[plateforme];
+  return min !== undefined && build >= min;
 }
 
 /**

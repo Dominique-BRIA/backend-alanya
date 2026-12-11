@@ -300,6 +300,9 @@ export const DELETE = withAuth(async (req: NextRequest, userId: string, ctx) => 
       donnees: { convId, exclu: targetId !== userId },
     });
   }
+  // La nouvelle clé (11/12/2026) : tirée par l'administrateur à l'exclusion,
+  // ou, s'il n'y arrive pas, par le premier membre en ligne prévenu ici.
+  if (conv.e2eeActif) await previensManquants(convId);
 
   /*
    * LA PERSONNE RETIRÉE L'APPREND EN DIRECT (recette du 10/12/2026), que le

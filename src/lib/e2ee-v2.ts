@@ -5,7 +5,8 @@ import { previensDesPersonnes } from "@/lib/salle-temps-reel";
 import {
   buildLitFormat2,
   calculerManquants,
-  rotationArriveeRequise,
+  buildSaitTourner,
+  rotationRequise,
   versionMinDue,
   membrePretFormat2,
   motifRefusDepot,
@@ -105,9 +106,10 @@ export async function manquants(convId: string, cleVersion: number) {
   return {
     cleVersion,
     ...calculerManquants(versions, membres, cles, existants),
-    // Façon A (10/12/2026) : un arrivant à historique caché attend une
-    // nouvelle version — le premier appareil qui a les clés la tire.
-    rotationArrivee: rotationArriveeRequise(versions, membres),
+    // Façon A (10-11/12/2026) : un arrivant à historique caché, ou un départ
+    // après la version en cours — le premier appareil qui a les clés tire une
+    // nouvelle version. Nom gardé pour les applications déjà installées.
+    rotationArrivee: rotationRequise(versions, membres, await departsDuGroupe(convId)),
   };
 }
 
@@ -269,20 +271,43 @@ export async function format2Possible(convId: string): Promise<boolean> {
   );
 }
 
+/** Les anciens membres et leur date de départ (exclus compris). */
+async function departsDuGroupe(convId: string) {
+  return prisma.participant.findMany({
+    where: { convId, estMembre: false, quitteLe: { not: null } },
+    select: { quitteLe: true },
+  });
+}
+
 /**
- * FAÇON A (10/12/2026) : faut-il une nouvelle version pour un arrivant, et la
- * plus petite version due à chaque membre (pour filtrer l'ancien système).
+ * FAÇON A (10-11/12/2026) : faut-il une nouvelle version (arrivée à historique
+ * caché, ou départ après la version en cours), la plus petite version due à
+ * chaque membre (pour filtrer l'ancien système), et un membre a-t-il une
+ * application qui sait la tirer (sinon, on ne refuse pas les messages : le
+ * groupe serait bloqué).
  */
 export async function etatArrivees(convId: string, cleVersion: number) {
-  const [versions, membres] = await Promise.all([
+  const depuis = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  const [versions, membres, departs] = await Promise.all([
     versionsDuGroupe(convId, cleVersion),
     prisma.participant.findMany({
       where: { convId, ...MEMBRE_ACTIF },
       select: { userId: true, historiqueDepuis: true },
     }),
+    departsDuGroupe(convId),
   ]);
+  const requise = rotationRequise(versions, membres, departs);
+  let possible = false;
+  if (requise) {
+    const appareils = await prisma.appareilVersion.findMany({
+      where: { userId: { in: membres.map((m) => m.userId) }, vuLe: { gte: depuis } },
+      select: { plateforme: true, build: true },
+    });
+    possible = appareils.some((a) => buildSaitTourner(a.plateforme, a.build));
+  }
   return {
-    rotationArrivee: rotationArriveeRequise(versions, membres),
+    rotationArrivee: requise,
+    rotationPossible: possible,
     versionMin: new Map(membres.map((m) => [m.userId, versionMinDue(versions, m.historiqueDepuis, cleVersion)])),
   };
 }

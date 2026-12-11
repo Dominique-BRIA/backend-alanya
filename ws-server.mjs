@@ -5472,7 +5472,7 @@ async function livrerMessageOfficiel(messageId) {
     const enSourdine = new Set(
       (
         await prisma.participant.findMany({
-          where: { convId: m.convId },
+          where: { convId: m.convId, estMembre: true },
           select: { userId: true, sourdine: true, sourdineJusqua: true, mentionsSeulement: true },
         })
       )
