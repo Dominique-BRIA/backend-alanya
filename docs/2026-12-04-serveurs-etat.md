@@ -193,7 +193,8 @@ chemin les casserait tous d'un coup, sans recours à distance.
   des membres : 3 exceptions justifiées. **Site `3f096d8`** : barre latérale repliée avec
   « Changer de compte » et « Se déconnecter », « Plus tard » d'une demande de clé tenu 24 h.
 - **Demandes de clé qui revenaient chaque jour** (`e2ee_demandes_cle` : un téléphone servi deux
-  fois, jamais livré) : la clé temporaire est rangée dans le coffre du téléphone depuis l'APK 810.
+  fois, jamais livré) : la clé temporaire est rangée dans le coffre du téléphone depuis l APK 810.
+- **APK 810 publiée** le 11/12 (clé temporaire dans le coffre), 809 retirée.
 
 ## Reste à faire
 
