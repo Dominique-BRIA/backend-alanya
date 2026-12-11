@@ -1,7 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ok, fail } from "@/lib/http";
-import { requireUser, UnauthorizedError } from "@/lib/auth-context";
-import { verifyAccessToken } from "@/lib/jwt";
+import { requireUserOuvertOuJeton } from "@/lib/auth-context";
 import { readStored } from "@/modules/media/storage";
 import { fluxZip, type EntreeArchive } from "@/lib/zip-flux";
 import {
@@ -47,18 +46,8 @@ const PLAFOND_OCTETS = 8 * 1024 * 1024 * 1024;
  * donc en mémoire dans la page, donc avec un plafond de quelques centaines de
  * mégaoctets. Même règle que `/api/media/:id`, qui a le même besoin.
  */
-function demandeur(req: NextRequest): string {
-  try {
-    return requireUser(req).sub;
-  } catch {
-    const jeton = req.nextUrl.searchParams.get("token");
-    if (jeton) {
-      const charge = verifyAccessToken(jeton);
-      if (charge.scope === "access") return charge.sub;
-    }
-    throw new UnauthorizedError("Token manquant ou invalide");
-  }
-}
+// Session ouverte exigée (`requireUserOuvertOuJeton`, 11/12/2026).
+const demandeur = requireUserOuvertOuJeton;
 
 /** Une date ISO, ou `null`. Une date illisible est refusée, pas ignorée. */
 function lireDate(brut: string | null): Date | null | "invalide" {
@@ -97,7 +86,7 @@ function lireCriteres(req: NextRequest): Criteres | { erreur: string } {
 export async function GET(req: NextRequest) {
   let userId: string;
   try {
-    userId = demandeur(req);
+    userId = await demandeur(req);
   } catch {
     return fail("Non authentifié", 401, "UNAUTHORIZED");
   }

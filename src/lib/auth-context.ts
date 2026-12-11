@@ -43,6 +43,34 @@ export async function requireUserOuvert(req: NextRequest): Promise<TokenPayload>
   return payload;
 }
 
+/**
+ * Le compte qui demande, par l'en-tête OU par `?token=` — pour ce qu'un
+ * navigateur charge sans en-tête choisi (`<img>`, `<audio>`, un
+ * téléchargement) — et SEULEMENT si sa session est encore ouverte.
+ *
+ * 🔴 11/12/2026 : ces trois accès (média, son du répondeur, export)
+ * vérifiaient le jeton seul ; une session fermée depuis un autre appareil y
+ * gardait accès jusqu'à l'expiration du jeton, soit 15 minutes. Même règle que
+ * [requireUserOuvert] désormais.
+ */
+export async function requireUserOuvertOuJeton(req: NextRequest): Promise<string> {
+  let payload: TokenPayload;
+  try {
+    payload = requireUser(req);
+  } catch {
+    const jeton = req.nextUrl.searchParams.get("token");
+    if (!jeton) throw new UnauthorizedError("Token manquant ou invalide");
+    try {
+      payload = verifyAccessToken(jeton);
+    } catch {
+      throw new UnauthorizedError("Token manquant ou invalide");
+    }
+    if (payload.scope !== "access") throw new UnauthorizedError("Token manquant ou invalide");
+  }
+  if (!(await sessionOuverte(prisma, payload.sid))) throw new UnauthorizedError("Session fermée");
+  return payload.sub;
+}
+
 // Enrobe un handler protégé : injecte l'userId et gère proprement les erreurs d'auth.
 export function withAuth(
   handler: (req: NextRequest, userId: string, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>,

@@ -1,8 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { fail } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-context";
-import { verifyAccessToken } from "@/lib/jwt";
+import { requireUserOuvertOuJeton } from "@/lib/auth-context";
 import { urlBipEnregistrement } from "@/lib/ivr.mjs";
 
 /**
@@ -69,18 +68,12 @@ async function hotesAutorises(): Promise<Set<string>> {
   return valeurs;
 }
 
-function utilisateur(req: NextRequest): string | null {
+/** Le compte qui demande, session ouverte exigée (11/12/2026) ; `null` sinon. */
+async function utilisateur(req: NextRequest): Promise<string | null> {
   try {
-    return requireUser(req).sub;
+    return await requireUserOuvertOuJeton(req);
   } catch {
-    const token = req.nextUrl.searchParams.get("token");
-    if (!token) return null;
-    try {
-      const p = verifyAccessToken(token);
-      return p.scope === "access" ? p.sub : null;
-    } catch {
-      return null;
-    }
+    return null;
   }
 }
 
@@ -100,7 +93,7 @@ function typeAudio(chemin: string, annonce: string | null): string {
 }
 
 export async function GET(req: NextRequest) {
-  if (!utilisateur(req)) return fail("Token manquant ou invalide", 401, "UNAUTHORIZED");
+  if (!(await utilisateur(req))) return fail("Token manquant ou invalide", 401, "UNAUTHORIZED");
 
   const brut = req.nextUrl.searchParams.get("u") ?? "";
   const o = origine(brut);
