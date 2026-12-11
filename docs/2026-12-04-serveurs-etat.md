@@ -181,6 +181,12 @@ chemin les casserait tous d'un coup, sans recours à distance.
 - **Site `6625330` déployé** : comptes multiples dans le navigateur (se déconnecter garde le
   compte, données rangées dans la base IndexedDB `alanya-comptes-ranges` du navigateur ;
   « Dissocier » le retire). Aucun changement serveur pour ce lot.
+- **APK 808 publiée** (comptes multiples ; 64 bits 97 Mo, 32 bits 84 Mo), 807 retirée.
+- **Fenêtres à deux boutons** (serveur `7a915b4`, migration `2026-12_fenetres_deux_boutons.sql`
+  appliquée par le déploiement : colonnes `bouton2_*`) ; le démarrage sert `boutons` et garde
+  `bouton`. Site `66825d0` et console `9cd9a9c` déployés : aperçu sur téléphone des fenêtres et
+  de la mise à jour obligatoire, icône d'onglet Alanya pour la console. Le téléphone affichera
+  le second bouton à partir de l'APK suivante (809).
 
 ## Reste à faire
 
