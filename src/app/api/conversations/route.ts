@@ -85,6 +85,16 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
     return appel && appel > message ? appel : message;
   };
 
+  /*
+   * Supprimée POUR MOI (27/11/2026) : hors de ma liste tant que rien n'est
+   * arrivé depuis — message ou appel. Elle revient d'elle-même ensuite.
+   */
+  const visibles = parts.filter(
+    (p) => !p.effaceLe || dateActivite(p).getTime() > p.effaceLe.getTime(),
+  );
+  parts.length = 0;
+  parts.push(...visibles);
+
   // Trie : épinglés d'abord, puis par date de dernière activité.
   parts.sort((a, b) => {
     if (a.isPinned !== b.isPinned) return b.isPinned - a.isPinned;

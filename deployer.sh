@@ -24,7 +24,9 @@ PROC_WS="alanya-ws"
 DOSSIER_SAUVEGARDES="$HOME/sauvegardes-alanya"
 
 # Ports d'écoute, pour le contrôle de fin.
-PORT_API="${PORT:-3000}"
+# 3010 : la première des six instances de l'API (3010 à 3015, 04/12/2026) ;
+# le port 3000 n'écoute plus, et le contrôle de fin y voyait une panne.
+PORT_API="${PORT:-3010}"
 PORT_WS="${WS_PORT:-3001}"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -226,7 +228,15 @@ fi
 # migration ne se défait pas : c'est la seule marche arrière qui existe.
 etape "5/10  Sauvegarde de la base"
 
-URL_BASE="$(grep -E '^\s*DATABASE_URL\s*=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+# ⚠️ LA BASE EN DIRECT, JAMAIS À TRAVERS PgBouncer (04/12/2026). Depuis que la
+# base vit sur son propre serveur, l'application passe par PgBouncer en mode
+# transaction : `pg_dump` et les migrations, qui posent des réglages de
+# session, n'y ont pas leur place. DATABASE_URL_DIRECTE désigne PostgreSQL
+# lui-même ; à défaut, DATABASE_URL (base locale d'avant).
+# ⚠️ `|| true` : sans la variable, grep échoue, et `set -o pipefail` arrêterait
+# tout le déploiement (vécu le 04/12/2026, à la sauvegarde).
+URL_BASE="$( { grep -E '^\s*DATABASE_URL_DIRECTE\s*=' .env || true; } | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+[ -n "$URL_BASE" ] || URL_BASE="$(grep -E '^\s*DATABASE_URL\s*=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' ')"
 [ -n "$URL_BASE" ] || echec "DATABASE_URL introuvable dans .env."
 
 mkdir -p "$DOSSIER_SAUVEGARDES"
@@ -326,7 +336,30 @@ vert "  Construction terminée."
 # ── 8. Redémarrage des DEUX processus ───────────────────────────────────────
 etape "9/10  Redémarrage"
 
-if command -v pm2 >/dev/null 2>&1 && pm2 describe "$PROC_API" >/dev/null 2>&1; then
+# ⚠️ DEUX FORMES D'INSTALLATION, ET CE SCRIPT SERT LES DEUX.
+#
+# Depuis le 04/12/2026, l'API tourne en PLUSIEURS instances derrière nginx,
+# décrites par `~/ecosystem-api.cjs` et nommées `alanya-api-1`, `-2`, … Un
+# `pm2 restart alanya-api` ne trouverait plus rien et ce script s'arrêterait
+# juste après avoir construit la nouvelle version — le pire moment.
+#
+# `pm2 reload <fichier>` relance exactement les applications que ce fichier
+# décrit, l'une après l'autre : les autres instances continuent de répondre
+# pendant qu'une redémarre, donc nginx ne voit jamais l'API entièrement absente.
+#
+# La forme à UNE instance (`$PROC_API`) reste servie telle quelle : l'ancien
+# serveur et un poste de développement n'ont pas ce fichier.
+FICHIER_INSTANCES="$RACINE/deploiement/ecosystem-api.config.cjs"
+
+if command -v pm2 >/dev/null 2>&1 && [ -f "$FICHIER_INSTANCES" ] \
+   && pm2 describe alanya-api-1 >/dev/null 2>&1; then
+  pm2 reload "$FICHIER_INSTANCES" --update-env \
+    || echec "Rechargement des instances de l'API impossible."
+  pm2 restart "$PROC_WS" --update-env || echec "Redémarrage de $PROC_WS impossible."
+  pm2 save >/dev/null 2>&1 || true
+  NB_INSTANCES="$(pm2 jlist 2>/dev/null | grep -o '"name":"alanya-api-[0-9]*"' | wc -l)"
+  vert "  pm2 : $NB_INSTANCES instance(s) de l'API rechargées, $PROC_WS redémarré."
+elif command -v pm2 >/dev/null 2>&1 && pm2 describe "$PROC_API" >/dev/null 2>&1; then
   # `--update-env` : sans lui, pm2 réutilise l'environnement du démarrage
   # d'origine, et une variable ajoutée à .env resterait ignorée.
   pm2 restart "$PROC_API" --update-env || echec "Redémarrage de $PROC_API impossible."
@@ -338,9 +371,14 @@ elif systemctl list-units --full --all 2>/dev/null | grep -q "$PROC_API"; then
   sudo systemctl restart "$PROC_WS"  || echec "Redémarrage de $PROC_WS impossible."
   vert "  systemd : $PROC_API et $PROC_WS redémarrés."
 else
-  rouge "  Ni pm2 ni systemd ne connaissent « $PROC_API »."
+  rouge "  Ni pm2 ni systemd ne connaissent « $PROC_API » ni « alanya-api-1 »."
   jaune "  Corrige PROC_API / PROC_WS en tête de ce script, puis redémarre à la main :"
   jaune "      pm2 list        # ou : systemctl list-units | grep alanya"
+  jaune "  Première mise en service : les processus n'existent pas encore, ce script"
+  jaune "  ne fait que les REDÉMARRER. Démarre-les une fois à la main :"
+  jaune "      pm2 start deploiement/ecosystem-api.config.cjs   # les instances de l'API"
+  jaune "      pm2 start ws-server.mjs --name $PROC_WS --node-args=--env-file=.env"
+  jaune "      pm2 save"
   exit 1
 fi
 
@@ -354,7 +392,8 @@ fi
 etape "10/10  Contrôle"
 
 sleep 4
-ETAT_API="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/api/health" || echo 000)"
+# `curl -w` écrit déjà 000 quand rien ne répond : ne pas en ajouter un second.
+ETAT_API="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_API/api/health" || true)"
 case "$ETAT_API" in
   200|204) vert "  API : $ETAT_API" ;;
   404)     jaune "  API : 404 sur /api/health — elle répond, la route n'existe simplement pas." ;;
@@ -379,4 +418,4 @@ jaune "Revenir en arrière (code seulement, PAS les migrations) :"
 echo "    git reset --hard $AVANT && npm run build && pm2 restart $PROC_API $PROC_WS"
 echo
 jaune "Restaurer la base :"
-echo "    gunzip -c $FICHIER_SAUVEGARDE | psql \"\$DATABASE_URL\""
+echo "    gunzip -c $FICHIER_SAUVEGARDE | psql \"<DATABASE_URL_DIRECTE, ou DATABASE_URL>\""

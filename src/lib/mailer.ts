@@ -1,7 +1,7 @@
 import nodemailer from "nodemailer";
 import { env } from "./env";
 import { choisirFournisseur, envoyerParBird, envoyerParPostmark } from "./courriel.mjs";
-import { contenuCode, etiquetteDuMotif, MOTIF } from "./courriel-contenu.mjs";
+import { contenuCode, contenuCodeRecuperation, etiquetteDuMotif, MOTIF } from "./courriel-contenu.mjs";
 
 /** Pourquoi un code part : décide du texte ET du fournisseur. */
 export type MotifCourriel = (typeof MOTIF)[keyof typeof MOTIF];
@@ -93,6 +93,37 @@ export async function sendOtpEmail(
 ): Promise<ResultatEnvoi> {
   const motif = options.motif ?? MOTIF.INSCRIPTION;
   const { subject, text, html } = contenuCode({ motif, code, dureeMinutes, langue: options.langue });
+  return expedier(to, motif, { subject, text, html });
+}
+
+/**
+ * Envoie le CODE DE RÉCUPÉRATION du compte à son adresse (28/11/2026), pour
+ * qu'il le garde : à l'inscription avec adresse, puis à chaque nouveau code.
+ *
+ * ⚠️ NE LÈVE JAMAIS : l'appelant l'envoie en fond. Un courriel perdu ne doit
+ * pas faire échouer l'inscription — l'écran de fin a déjà montré le code.
+ */
+export async function sendRecoveryCodeEmail(
+  to: string,
+  code: string,
+  options: { alanyaId?: string | null; nouveau?: boolean; langue?: string | null } = {},
+): Promise<ResultatEnvoi> {
+  try {
+    const contenu = contenuCodeRecuperation({ code, ...options });
+    return await expedier(to, MOTIF.CODE_RECUPERATION, contenu);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error("[mailer] code de récupération non envoyé :", detail);
+    return { remis: false, detail: detail.slice(0, 255) };
+  }
+}
+
+/** Remet un courriel déjà composé au fournisseur du motif. */
+async function expedier(
+  to: string,
+  motif: MotifCourriel,
+  { subject, text, html }: { subject: string; text: string; html: string },
+): Promise<ResultatEnvoi> {
   const tag = etiquetteDuMotif(motif);
   const choix = fournisseur(motif);
 

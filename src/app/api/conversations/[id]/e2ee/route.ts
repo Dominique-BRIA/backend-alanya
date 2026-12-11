@@ -4,8 +4,8 @@ import { MEMBRE_ACTIF } from "@/lib/appartenance.mjs";
 import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { motifRefus } from "@/lib/e2ee-perimetre";
-import { isGroupAdmin } from "@/lib/groups";
 import { deposerMessageSysteme, nomPourAvis } from "@/lib/messages-systeme";
+import { format2Possible } from "@/lib/e2ee-v2";
 
 /**
  * ACTIVER LE CHIFFREMENT SUR UNE CONVERSATION.
@@ -26,9 +26,14 @@ import { deposerMessageSysteme, nomPourAvis } from "@/lib/messages-systeme";
  *
  * 🔴 LES GROUPES (09/10/2026, `docs/2026-10-08-e2ee-groupes-conception.md`).
  *
- *   · SEUL UN ADMINISTRATEUR active. Un simple membre ne décide pas, pour
- *     trois cents personnes, que leurs messages deviennent illisibles sur un
- *     appareil sans trousseau.
+ *   · 🔁 N'IMPORTE QUEL MEMBRE déclenche l'activation (décision du user,
+ *     10/12/2026). Avant : un administrateur seulement — un simple membre ne
+ *     devait pas rendre les messages illisibles pour trois cents personnes
+ *     sur des appareils sans trousseau. Ce risque est tenu autrement
+ *     aujourd'hui : l'activation est refusée tant qu'un membre n'a pas de
+ *     clés, et les clés du groupe passent par les emballages (v2), sans
+ *     attendre personne. Le chiffrement étant automatique (« une promesse »),
+ *     le groupe se chiffre dès que QUICONQUE l'ouvre.
  *   · L'activation crée la VERSION 1 de la clé du groupe, au nom de l'appareil
  *     qui va la tirer et la distribuer (`appareil` dans le corps). Le serveur
  *     ne voit jamais la clé : il note seulement QUI l'a créée, et QUAND.
@@ -97,7 +102,9 @@ async function etat(convId: string) {
     refus,
     sansCles: ids.filter((id) => !prets.has(id)),
     // Qui peut activer : tout participant à deux, un administrateur en groupe.
-    peutActiver: (uid: string) => !conv.isGroup || isGroupAdmin(conv.participants, uid),
+    // Tout participant, à deux comme en groupe (10/12/2026, voir plus haut).
+    // Gardé en fonction : la règle pourrait de nouveau dépendre du compte.
+    peutActiver: (): boolean => true,
   };
 }
 
@@ -131,12 +138,19 @@ export const GET = withAuth(
       participants: e.ids.length,
       sansCles: e.sansCles,
       activable: e.refus === null && e.sansCles.length === 0,
-      // Distinct d'`activable` : le bouton s'affiche pour l'administrateur,
-      // les autres membres lisent « seul un administrateur peut l'activer ».
-      jePeuxActiver: e.peutActiver(userId),
+      // Distinct d'`activable`. Toujours vrai pour un membre depuis le
+      // 10/12/2026 ; rendu pour les applications qui le lisent encore.
+      jePeuxActiver: e.peutActiver(),
       // Pourquoi ce n'est pas activable, quand ça ne l'est pas : l'écran a
       // besoin de le DIRE, pas seulement de griser un bouton.
       motif: e.refus ?? (e.sansCles.length > 0 ? "CLES_MANQUANTES" : null),
+      /*
+       * LE FORMAT D'ÉCRITURE DU GROUPE (étape 2, 10/12/2026) : `true` quand
+       * tous les membres lisent le format 2 (`format2Possible`). Les clients
+       * le retiennent quelques minutes et écrivent en conséquence ; absent
+       * (ancien serveur) ou faux, ils restent au format 1.
+       */
+      format2: e.conv.isGroup && e.conv.e2eeActif ? await format2Possible(id) : false,
     });
   },
 );
@@ -155,7 +169,7 @@ export const POST = withAuth(
       return ok({ e2eeActif: true, deja: true, cleVersion: e.conv.cleVersion });
     }
 
-    if (!e.peutActiver(userId)) {
+    if (!e.peutActiver()) {
       return fail(
         "Seul un administrateur du groupe peut activer le chiffrement.",
         403,

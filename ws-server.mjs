@@ -74,6 +74,7 @@ import { stickerPourEnvoi } from "./src/lib/sticker-message.mjs";
 import { rafraichirApercuApresEdition } from "./src/lib/apercu-conversation.mjs";
 import { refusMediaEnClair, refusModification, refusTransfert } from "./src/lib/e2ee-clair.mjs";
 import { refusDelaiModification, refusDelaiSuppression } from "./src/lib/delais-message.mjs";
+import { sessionOuverte } from "./src/lib/session-ouverte.mjs";
 import {
   DELAI_MENU_MS,
   DELAI_SONNERIE_AGENT_MS,
@@ -1899,6 +1900,28 @@ async function ejecteLesAppareilsFermes() {
   } catch (e) {
     console.error("[ws] ejecteLesAppareilsFermes:", e?.message ?? e);
   }
+}
+
+/**
+ * SIGNAUX DE LA SAUVEGARDE ENTRE LES APPAREILS D'UN COMPTE (27/11/2026).
+ *
+ * L'API ne peut pas joindre ce serveur ; ce sont les clients qui relaient,
+ * comme pour `session_revoked`. Rien de secret ne passe ici : seulement « va
+ * voir », que l'appareil vérifie ensuite auprès de l'API.
+ *
+ *  - `demande_cle` : un appareil attend la clé de la sauvegarde ;
+ *  - `demande_cle_traitee` : un appareil l'a servie ou refusée ;
+ *  - `serrure_perimee` : le mot de passe a changé sans que la serrure suive.
+ *
+ * ⚠️ BORNÉ AU COMPTE DE LA SOCKET, et à une liste fermée de mots.
+ */
+const SIGNAUX_SAUVEGARDE = new Set(["demande_cle", "demande_cle_traitee", "serrure_perimee"]);
+
+function handleSignalSauvegarde(ws, msg) {
+  const quoi = typeof msg.quoi === "string" ? msg.quoi : "";
+  if (!ws.userId || !SIGNAUX_SAUVEGARDE.has(quoi)) return;
+  const id = typeof msg.id === "string" ? msg.id.slice(0, 64) : undefined;
+  sendTo(ws.userId, { type: "e2ee_sauvegarde", quoi, ...(id ? { id } : {}) });
 }
 
 async function handleSessionRevoked(ws, msg) {
@@ -5308,7 +5331,10 @@ const PONT_VERBE = /^meeting_[a-z0-9_]+$/;
 // `invitation_*` (11/11/2026) : l'invitation QR du destinataire vient d'être
 // utilisée (`invitation_utilisee` : le jeton et l'identifiant de celui qui
 // l'a prise) ; son écran remplace le code par un neuf.
-const PONT_VERBE_PERSONNES = /^(e2ee|vue_unique|connexion_web|statut|sfu|invitation)_[a-z0-9_]+$/;
+// `groupe_*` (10/12/2026) : la personne vient d'être retirée d'un groupe
+// (`groupe_retire` : l'identifiant du groupe, rien d'autre) ; son écran
+// redemande le fil et apprend par l'API qui l'a retirée.
+const PONT_VERBE_PERSONNES = /^(e2ee|vue_unique|connexion_web|statut|sfu|invitation|groupe)_[a-z0-9_]+$/;
 
 /// Comparaison a temps constant. Les deux empreintes font toujours 32 octets :
 /// `timingSafeEqual` refuse des longueurs differentes, et comparer les chaines
@@ -5446,7 +5472,7 @@ async function livrerMessageOfficiel(messageId) {
     const enSourdine = new Set(
       (
         await prisma.participant.findMany({
-          where: { convId: m.convId },
+          where: { convId: m.convId, estMembre: true },
           select: { userId: true, sourdine: true, sourdineJusqua: true, mentionsSeulement: true },
         })
       )
@@ -5850,20 +5876,135 @@ wss.on("listening", () => {
   setInterval(fermeReunionsPerimees, 10 * 60 * 1000);
 });
 
+/**
+ * LA VERSION DE CHAQUE APPAREIL (09/12/2026, `src/lib/version-client.ts`).
+ *
+ * Les applications à jour se connectent avec `plateforme`, `build`,
+ * `version` et `appareil` (un identifiant stable de l'installation). On garde
+ * la dernière version vue de chaque appareil : la console cible ses annonces
+ * et ses fenêtres d'après elle, et compte les versions en service.
+ *
+ * Une application ancienne n'envoie rien : aucune ligne, et c'est justement
+ * ce qui la désigne. Une écriture par connexion, sans attendre : un échec ne
+ * coûte qu'une ligne en retard.
+ */
+const PLATEFORMES_CLIENT = new Set(["android", "ios", "web"]);
+function noterVersionAppareil(userId, query) {
+  const un = (v) => String((Array.isArray(v) ? v[0] : v) ?? "").trim();
+  const plateforme = un(query.plateforme).toLowerCase();
+  const brutBuild = un(query.build);
+  if (!PLATEFORMES_CLIENT.has(plateforme) || !/^\d{1,10}$/.test(brutBuild)) return;
+  const build = Number(brutBuild);
+  if (!Number.isSafeInteger(build)) return;
+  // Sans identifiant d'installation, une ligne par plateforme.
+  const appareil = (un(query.appareil) || plateforme).slice(0, 64);
+  const version = un(query.version).slice(0, 40) || null;
+  prisma.appareilVersion
+    .upsert({
+      where: { userId_appareil: { userId, appareil } },
+      create: { userId, appareil, plateforme, build, version },
+      update: { plateforme, build, version, vuLe: new Date() },
+    })
+    .catch((e) => console.warn("[ws] version de l'appareil non notée :", e?.message ?? e));
+}
+
+/**
+ * LES CLÉS DE GROUPE QUI MANQUENT, SIGNALÉES AU RETOUR EN LIGNE (10/12/2026,
+ * étape 1 de la fin du chiffrement des groupes v2).
+ *
+ * 🐛 Le signal `e2ee_manquants` ne partait qu'aux membres connectés À
+ * L'INSTANT où quelqu'un arrivait ou changeait de clé de compte : si aucun
+ * membre qui détient la clé n'était en ligne, il se perdait, et le rattrapage
+ * attendait que quelqu'un ouvre le groupe.
+ *
+ * Désormais, quand un compte se connecte, on cherche ses groupes chiffrés où
+ * il PEUT emballer (il a la version courante, ou une clé de l'ancien système)
+ * et où un membre doté d'une clé de compte n'a pas encore la sienne — lui
+ * compris (migration). On lui envoie le même signal ; son application fait le
+ * reste (`rattraper`), comme si quelqu'un venait d'arriver. Rien de chiffré ne
+ * passe par ici : seulement des identifiants de groupe.
+ *
+ * ⚠️ Mesures de prudence :
+ *  - 20 s après la connexion, pour laisser l'application préparer son
+ *    chiffrement (un signal reçu trop tôt serait ignoré) ;
+ *  - au plus une fois toutes les 10 min par compte (reconnexions en rafale) ;
+ *  - 50 groupes au plus par passage ; le reste viendra au suivant.
+ * Une erreur ne coûte qu'un rattrapage plus tardif.
+ */
+const MANQUANTS_DELAI_MS = 20_000;
+const MANQUANTS_INTERVALLE_MS = 10 * 60_000;
+const derniersManquants = new Map(); // userId → horodatage du dernier passage
+function signalerManquantsAuRetour(userId, ws) {
+  const maintenant = Date.now();
+  const dernier = derniersManquants.get(userId) ?? 0;
+  if (maintenant - dernier < MANQUANTS_INTERVALLE_MS) return;
+  derniersManquants.set(userId, maintenant);
+  setTimeout(async () => {
+    if (ws.readyState !== ws.OPEN) return;
+    try {
+      const groupes = await prisma.$queryRaw`
+        SELECT c."conversID"::text AS "convId"
+        FROM conversation c
+        JOIN conv_participants moi
+          ON moi."conversID" = c."conversID" AND moi."alanyaID" = ${userId}::uuid AND moi.est_membre
+        WHERE c."isGroup" AND c.e2ee_actif AND c.cle_version > 0
+          AND (
+            EXISTS (SELECT 1 FROM e2ee_emballages e
+                    WHERE e.conv_id = c."conversID" AND e."alanyaID" = ${userId}::uuid AND e.version = c.cle_version)
+            OR EXISTS (SELECT 1 FROM e2ee_cle_versions v
+                       WHERE v.conv_id = c."conversID" AND v.cree_par = ${userId}::uuid AND v.version = c.cle_version)
+            OR EXISTS (SELECT 1 FROM e2ee_boites b WHERE b.conv_id = c."conversID" AND b."alanyaID" = ${userId}::uuid)
+            OR EXISTS (SELECT 1 FROM e2ee_trousseaux t WHERE t.conv_id = c."conversID" AND t."alanyaID" = ${userId}::uuid)
+          )
+          AND EXISTS (
+            SELECT 1 FROM conv_participants p
+            JOIN e2ee_cles_compte k ON k."alanyaID" = p."alanyaID"
+            WHERE p."conversID" = c."conversID" AND p.est_membre
+              AND NOT EXISTS (SELECT 1 FROM e2ee_emballages e2
+                              WHERE e2.conv_id = c."conversID" AND e2."alanyaID" = p."alanyaID"
+                                AND e2.version = c.cle_version AND e2.version_compte = k.version)
+          )
+        LIMIT 50`;
+      if (ws.readyState !== ws.OPEN) return;
+      for (const g of groupes) ws.send(JSON.stringify({ type: "e2ee_manquants", convId: g.convId }));
+      if (groupes.length) console.log(`[ws] clés de groupe à compléter signalées : ${groupes.length} groupe(s)`);
+    } catch (e) {
+      console.warn("[ws] recherche des clés de groupe manquantes impossible :", e?.message ?? e);
+    }
+  }, MANQUANTS_DELAI_MS);
+}
+
 wss.on("connection", (ws, req) => {
   const { query } = parse(req.url ?? "", true);
   const token = Array.isArray(query.token) ? query.token[0] : query.token;
   let userId;
+  let sid;
   try {
     const payload = jwt.verify(token ?? "", ACCESS_SECRET);
     if (payload.scope !== "access") throw new Error("scope");
     userId = payload.sub;
+    sid = typeof payload.sid === "string" ? payload.sid : undefined;
   } catch {
     ws.close(4001, "Token invalide");
     return;
   }
 
   ws.userId = userId;
+  /*
+   * LA SESSION QUI A ÉMIS LE JETON (10/12/2026, `session-ouverte.mjs`). Une
+   * session coupée — reprise du compte, appareil retiré, éviction — ferme sa
+   * connexion temps réel : vérifiée dès l'arrivée, puis par le balayage
+   * `sessionsCoupees` ci-dessous. Le client répond à 4001 en se rafraîchissant,
+   * ce qui échoue pour une session révoquée : il est déconnecté proprement.
+   */
+  ws.sid = sid;
+  if (sid) {
+    sessionOuverte(prisma, sid)
+      .then((ouverte) => {
+        if (!ouverte && ws.readyState === ws.OPEN) ws.close(4001, "Session fermée");
+      })
+      .catch(() => {});
+  }
   ws.isAlive = true;
   addClient(userId, ws);
   /*
@@ -5878,6 +6019,8 @@ wss.on("connection", (ws, req) => {
       .updateMany({ where: { id: userId, capaciteSfu: false }, data: { capaciteSfu: true } })
       .catch((e) => console.warn("[ws] capacité sfu non notée :", e?.message ?? e));
   }
+  noterVersionAppareil(userId, query);
+  signalerManquantsAuRetour(userId, ws);
   // Un appel tenu en sursis reprend dès qu'une socket du compte revient,
   // sans rien attendre du client : sa demande de reprise, elle, suivra.
   annulerSursisReconnexion(userId);
@@ -5913,6 +6056,7 @@ wss.on("connection", (ws, req) => {
       else if (msg.type === "typing") await handleTyping(ws, msg);
       else if (msg.type === "recording") await handleRecording(ws, msg);
       else if (msg.type === "session_revoked") await handleSessionRevoked(ws, msg);
+      else if (msg.type === "e2ee_sauvegarde") handleSignalSauvegarde(ws, msg);
       else if (msg.type === "reaction") await handleReaction(ws, msg);
       else if (msg.type === "call_ring") await handleCallRing(ws, msg);
       else if (msg.type === "call_signal") await handleCallSignal(ws, msg);
@@ -6007,7 +6151,31 @@ const heartbeat = setInterval(() => {
   }
 }, 10_000);
 
-wss.on("close", () => clearInterval(heartbeat));
+/*
+ * LES SESSIONS COUPÉES PENDANT QU'ELLES SONT CONNECTÉES (10/12/2026) : toutes
+ * les 20 secondes, chaque connexion dont la session a été révoquée est fermée.
+ * `sessionOuverte` garde sa réponse 5 s : une lecture de base par session au
+ * plus par balayage.
+ */
+const sessionsCoupees = setInterval(async () => {
+  const parSession = new Map();
+  for (const ws of wss.clients) {
+    if (!ws.sid || ws.readyState !== ws.OPEN) continue;
+    if (!parSession.has(ws.sid)) parSession.set(ws.sid, []);
+    parSession.get(ws.sid).push(ws);
+  }
+  for (const [sid, sockets] of parSession) {
+    try {
+      if (await sessionOuverte(prisma, sid)) continue;
+      for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.close(4001, "Session fermée");
+    } catch {}
+  }
+}, 20_000);
+
+wss.on("close", () => {
+  clearInterval(heartbeat);
+  clearInterval(sessionsCoupees);
+});
 
 process.on("SIGINT", async () => {
   clearInterval(heartbeat);

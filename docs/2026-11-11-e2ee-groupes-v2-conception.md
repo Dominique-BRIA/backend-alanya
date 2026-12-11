@@ -131,7 +131,46 @@ La version 2 le rend **cryptographique** :
 | Réglage | À l'arrivée d'un membre |
 |---|---|
 | Historique **visible** (défaut) | L'appareil de celui qui ajoute emballe **toutes** les versions pour le nouveau venu. |
-| Historique **caché** | L'appareil de celui qui ajoute crée la version **n + 1**, l'emballe pour **tous** les membres ; le nouveau venu ne reçoit **que** n + 1. Le filtre du serveur reste, en plus. |
+| Historique **caché** | ~~L'appareil de celui qui ajoute crée la version **n + 1**, l'emballe pour **tous** les membres ; le nouveau venu ne reçoit **que** n + 1.~~ **Remplacé le 10/12/2026 (voir ci-dessous).** Le nouveau venu reçoit la version **en vigueur à son arrivée** et les suivantes ; le serveur ne lui livre aucun message d'avant. |
+
+> **🔁 FAÇON A, adoptée le 10/12/2026 au soir (remplace la façon B ci-dessous).**
+> À chaque arrivée dans un groupe à historique caché, une nouvelle version est
+> tirée pour tout le groupe (motif `ARRIVEE`) : par l'appareil qui ajoute, ou,
+> à défaut (lien d'invitation, demande acceptée, ajout sans application), par
+> le premier membre en ligne qui a les clés — le serveur le signale
+> (`rotationArrivee` dans `…/e2ee/manquants`) et n'accepte ce motif d'un simple
+> membre que dans ce cas. Le nouveau venu n'a droit qu'aux versions créées
+> depuis son arrivée (`versionsDues`, règle stricte) ; l'ancien système ne lui
+> envoie que celles-là (`versionMinCle` dans la liste des membres). Dans le
+> trousseau, le motif reste `MANUEL` : les applications déjà installées
+> refusent un motif inconnu. Vérifié : l'appareil d'un arrivant ne détient
+> aucune clé d'avant son arrivée.
+
+> *Façon B, du 10/12 au matin, abandonnée* — « ne jamais livrer l'historique ». Pas de
+> nouvelle clé à chaque arrivée. Le nouveau venu ne lit rien d'avant parce que
+> le serveur ne lui livre pas ces messages (`historique_depuis`, filtre de
+> `GET …/messages`) et refuse de lui déposer une version plus ancienne
+> (`HISTORIQUE_CACHE`). Règle : `versionsDues` (`src/lib/e2ee-v2-regles.ts`).
+> Ce que l'on gagne : aucun nouveau venu bloqué sans clé si celui qui ajoute
+> n'a pas ses clés ouvertes ; n'importe quel membre peut lui donner la clé en
+> vigueur (rattrapage). Ce que l'on cède : la garantie n'est plus
+> cryptographique — la clé en vigueur a aussi servi aux derniers messages
+> d'avant l'arrivée ; seul un serveur qui les lui livrerait les rendrait
+> lisibles. Les exclusions, elles, tirent toujours une nouvelle version.
+
+> **Format d'écriture (étapes 2 et 3, 10/12/2026).** Les clients n'écrivent au
+> format 2 que si `GET /api/conversations/:id/e2ee` rend `format2: true` :
+> chaque membre a une clé de compte et aucun appareil vivant (relève depuis
+> moins de 30 jours) sans version connue qui lise le format 2 (téléphone
+> n° 803 et plus, site). Sinon, format 1. Règle : `membrePretFormat2`,
+> `format2Possible` (`src/lib/e2ee-v2.ts`). Le serveur accepte les deux formats
+> (`src/lib/e2ee-groupe-charge.ts`).
+
+> **Activation automatique (étape 4, 10/12/2026).** Revenue sur le téléphone,
+> comme sur le site : « le chiffrement est une promesse qu'on a faite ».
+> Conditions du serveur : des clés pour chaque membre, aucun compte hors
+> périmètre. **N'importe quel membre** déclenche l'activation en ouvrant le
+> groupe (décision du user, 10/12/2026 ; avant, un administrateur seulement).
 
 > **Correction de la spécification fournie.** Elle écrit que « le serveur
 > calcule rétroactivement les enveloppes ». Impossible ici : le serveur n'a

@@ -15,6 +15,8 @@
 #
 # La connexion est lue depuis DATABASE_URL dans .env — la même que
 # l'application, ce qui évite d'appliquer les changements à la mauvaise base.
+# ⚠️ DATABASE_URL_DIRECTE passe avant, quand elle existe (04/12/2026) : c'est
+# la même base, mais en direct et non à travers PgBouncer (voir deployer.sh).
 
 set -euo pipefail
 
@@ -25,7 +27,9 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-URL="$(grep -E '^DATABASE_URL=' .env | head -1 | cut -d'"' -f2)"
+# `|| true` : sans la variable, grep échoue et `set -o pipefail` arrêterait tout.
+URL="$( { grep -E '^DATABASE_URL_DIRECTE=' .env || true; } | head -1 | cut -d= -f2- | tr -d '"'"'"' ')"
+[ -n "$URL" ] || URL="$(grep -E '^DATABASE_URL=' .env | head -1 | cut -d'"' -f2)"
 if [ -z "$URL" ]; then
   echo "ERREUR : DATABASE_URL absent ou mal formé dans .env." >&2
   exit 1

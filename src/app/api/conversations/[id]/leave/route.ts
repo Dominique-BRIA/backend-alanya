@@ -5,6 +5,7 @@ import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { deposerMessageSysteme, nomPourAvis } from "@/lib/messages-systeme";
 import { MEMBRE_ACTIF, donneesDepart } from "@/lib/appartenance.mjs";
+import { previensManquants } from "@/lib/e2ee-v2";
 import { transmettrePropriete } from "@/lib/groupe-droits.mjs";
 import { previensDesPersonnes } from "@/lib/salle-temps-reel";
 
@@ -46,9 +47,12 @@ export const POST = withAuth(async (_req: NextRequest, userId: string, ctx) => {
   /*
    * 🔴 LE PARTANT EFFACE SON TROUSSEAU (groupe chiffré, décision du user). Ses
    * appareils sont prévenus ici ; les messages DÉJÀ LUS restent chez lui,
-   * comme sur WhatsApp. Pas de nouvelle clé pour un départ volontaire ; pour
-   * une exclusion, c'est l'appareil de l'administrateur qui la crée
-   * (`e2ee/versions`).
+   * comme sur WhatsApp.
+   *
+   * 🔁 ET UNE NOUVELLE CLÉ (décision du user, 11/12/2026) : le partant connaît
+   * la version en cours. Les membres restants sont prévenus plus bas ; le
+   * premier appareil en ligne qui a les clés tire la suivante, et le serveur
+   * refuse d'ici là les messages écrits avec la version périmée.
    */
   if (conv.e2eeActif) {
     await previensDesPersonnes({
@@ -64,6 +68,8 @@ export const POST = withAuth(async (_req: NextRequest, userId: string, ctx) => {
     await prisma.conversation.delete({ where: { id: convId } });
     return ok({ message: "Groupe supprimé (plus de membres)", deleted: true });
   }
+
+  if (conv.e2eeActif) await previensManquants(convId);
 
   // Départ volontaire : aucun auteur mentionné, contrairement au retrait.
   // Déposé seulement si le groupe existe encore — supprimé, l'avis n'aurait

@@ -49,6 +49,12 @@ model User {
   /// Forme : 10 symboles de l'alphabet de Crockford, majuscules, sans
   /// séparateur — voir `src/lib/id-recuperation.ts`, qui la tient.
   idRecuperation String?  @unique @map("idRecuperation") @db.VarChar(10)
+  /// L'EMPREINTE du code de récupération (bcrypt), 28/11/2026. Le code ouvre
+  /// désormais AUSSI la sauvegarde des messages : il ne se garde plus en clair.
+  /// `idRecuperation` (en clair) ne subsiste que pour les codes d'avant, le
+  /// temps qu'un appareil les relie à la sauvegarde ; il est alors haché ici
+  /// et effacé.
+  idRecuperationEmpreinte String? @map("id_recuperation_empreinte") @db.VarChar(100)
   passwordHash   String?  @map("password") @db.VarChar(255)
   /// VarChar(20) depuis le 30/07/2026, pour suivre le référentiel équipe.
   /// L'unicité est CONSERVÉE, contrairement à leur fichier : sans elle, deux
@@ -242,6 +248,24 @@ model User {
   /// ranger localement le ferait oublier au premier navigateur neuf — c'est-
   /// à-dire précisément quand la réactivation silencieuse se produirait.
   e2eeSauvegardeRefusee Boolean             @default(false) @map("e2ee_sauvegarde_refusee")
+  /// Dernier changement du mot de passe (27/11/2026). Une serrure « mot de
+  /// passe » posée AVANT est périmée : l'appareil qui a la clé la refait. Vide
+  /// = jamais changé depuis l'ajout de la colonne.
+  motDePasseChangeLe    DateTime?           @map("mot_de_passe_change_le") @db.Timestamptz
+  /// Dernière RÉINITIALISATION (« mot de passe oublié »), 27/11/2026. Dans les
+  /// sept jours qui suivent, un appareil ne reçoit la clé de la sauvegarde
+  /// qu'avec l'accord explicite d'un autre appareil du compte.
+  motDePasseReinitialiseLe DateTime?        @map("mot_de_passe_reinitialise_le") @db.Timestamptz
+  /// Le bloc de contrôle de la sauvegarde (27/11/2026) : un texte connu chiffré
+  /// par la clé maîtresse. Un appareil vérifie ainsi qu'une clé est LA bonne
+  /// avant de s'en servir. Posé une fois, effacé avec la sauvegarde.
+  e2eeControleArchive   String?             @map("e2ee_controle_archive") @db.VarChar(128)
+  e2eeDemandesCle       E2eeDemandeCle[]
+  /// Les contacts de récupération que J'AI choisis, et ceux qui m'ont choisi.
+  e2eeContactsChoisis   E2eeContactRecuperation[] @relation("ContactsChoisis")
+  e2eeContactDe         E2eeContactRecuperation[] @relation("ContactDe")
+  e2eeDemandesContacts  E2eeDemandeContacts[]
+  e2eeReponsesContact   E2eeReponseContact[]
 
   e2eeSerrures     E2eeSerrure[]
   e2eeArchive      E2eeArchiveBloc[]
@@ -266,6 +290,8 @@ model User {
   callParticipants CallParticipant[]
   aiThreads        AiThread[]
   pushDevices      PushDevice[]
+  appareilsVersions AppareilVersion[]
+  fenetresVues     FenetreAppVue[]
   messageHides     MessageHide[]
   messageReactions MessageReaction[]
   messageStars     MessageStar[]
@@ -1186,6 +1212,10 @@ model Participant {
   sourdineJusqua DateTime? @map("sourdine_jusqu_a") @db.Timestamptz
   /// En groupe : notifié seulement quand on le mentionne.
   mentionsSeulement Boolean @default(false) @map("mentions_seulement")
+  /// « Supprimer la conversation », pour moi seul (27/11/2026) : avant cette
+  /// date, je ne revois plus aucun message ; la conversation sort de ma liste
+  /// jusqu'au prochain. Voir prisma/manual/2026-11_conversation_effacee_pour_moi.sql.
+  effaceLe DateTime? @map("efface_le") @db.Timestamptz
 
   @@unique([convId, userId])
   @@index([userId])
@@ -3319,7 +3349,8 @@ model E2eeSerrure {
   userId String @map("alanyaID") @db.Uuid
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  /// `trousseau`, `motdepasse` ou `recuperation`.
+  /// `trousseau`, `motdepasse`, `recuperation` (12 mots), `contacts` ou `code`
+  /// (le code de récupération du compte, 28/11/2026).
   ///
   /// ⚠️ DEUX RÈGLES D'UNICITÉ, ET NON UNE SEULE — voir `appareil` ci-dessous.
   /// `motdepasse` et `recuperation` valent pour toute la personne : une seule
@@ -3390,6 +3421,112 @@ model E2eeSerrure {
 /// ⚠️ DES BLOCS QUI S'AJOUTENT, PAS UN FICHIER QU'ON RÉÉCRIT. Réécrire
 /// l'archive entière à chaque message coûterait sa taille à chaque envoi, et
 /// une coupure au milieu la perdrait tout entière.
+/// LE PASSAGE DE LA CLÉ ENTRE LES APPAREILS D'UN COMPTE (27/11/2026).
+///
+/// Un appareil dont la sauvegarde reste fermée (serrure « mot de passe »
+/// périmée) dépose une clé publique éphémère ; un autre appareil du compte qui
+/// a la clé maîtresse la lui scelle (même format que les emballages de groupe),
+/// et le serveur ne garde l'enveloppe que jusqu'à ce qu'elle soit relue.
+///
+/// ⚠️ LE SERVEUR NE VOIT QUE DES CLÉS PUBLIQUES ET DU CHIFFRÉ.
+model E2eeDemandeCle {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("alanyaID") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// L'appareil qui demande (`Appareil.cookies_WebID`).
+  appareil    String    @db.VarChar(64)
+  /// Comment il se décrit (« Chrome sur Windows ») : montré à l'autre appareil.
+  libelle     String    @default("") @db.VarChar(120)
+  /// Clé publique éphémère, format Signal (33 octets), base64.
+  clePublique String    @map("cle_publique") @db.VarChar(64)
+  /// Le demandeur a prouvé le mot de passe ACTUEL en ouvrant la demande.
+  motDePasseVerifie Boolean @default(false) @map("mot_de_passe_verifie")
+  /// `ouverte`, `servie`, `livree`, `refusee`, `remplacee`, `expiree`.
+  etat        String    @default("ouverte") @db.VarChar(12)
+  /// La clé maîtresse scellée pour `clePublique`. Effacée dès qu'elle est relue.
+  enveloppe   String?
+  creeLe      DateTime  @default(now()) @map("cree_le") @db.Timestamptz
+  expireLe    DateTime  @map("expire_le") @db.Timestamptz
+  serviLe     DateTime? @map("servi_le") @db.Timestamptz
+
+  @@index([userId, etat])
+  @@map("e2ee_demandes_cle")
+}
+
+/// LES CONTACTS DE RÉCUPÉRATION (27/11/2026, chantier 2).
+///
+/// Troisième sortie de secours, après les 12 mots et le passage entre appareils :
+/// un secret dédié, posé comme serrure « contacts » de la sauvegarde, est
+/// partagé en 2 sur 3 (Shamir) entre trois contacts. Chaque part est scellée
+/// pour la CLÉ DE COMPTE du contact (elle survit à son changement de téléphone).
+///
+/// ⚠️ UNE PART SEULE NE DIT RIEN DU SECRET. Il en faut deux, et le secret n'est
+/// reconstitué que sur l'appareil qui demande — jamais chez un contact, jamais
+/// sur le serveur.
+model E2eeContactRecuperation {
+  id            String    @id @default(uuid()) @db.Uuid
+  ownerId       String    @map("proprietaire") @db.Uuid
+  owner         User      @relation("ContactsChoisis", fields: [ownerId], references: [id], onDelete: Cascade)
+  contactId     String    @map("contact") @db.Uuid
+  contact       User      @relation("ContactDe", fields: [contactId], references: [id], onDelete: Cascade)
+  /// Change à chaque nouveau partage : les parts d'avant n'ouvrent plus rien
+  /// (la serrure « contacts » est remplacée avec elles).
+  generation    Int
+  /// L'abscisse de la part (1, 2 ou 3).
+  indice        Int       @db.SmallInt
+  /// La part, scellée pour la clé de compte du contact (format des emballages).
+  part          String
+  /// La version de la clé de compte du contact utilisée pour sceller.
+  versionCompte Int       @map("version_compte")
+  /// `invite`, `accepte`, `refuse`.
+  etat          String    @default("invite") @db.VarChar(10)
+  creeLe        DateTime  @default(now()) @map("cree_le") @db.Timestamptz
+  repondLe      DateTime? @map("repond_le") @db.Timestamptz
+
+  @@unique([ownerId, contactId])
+  @@index([contactId, etat])
+  @@map("e2ee_contacts_recuperation")
+}
+
+/// Une demande d'aide aux contacts de récupération, depuis un appareil où la
+/// sauvegarde reste fermée.
+model E2eeDemandeContacts {
+  id          String               @id @default(uuid()) @db.Uuid
+  ownerId     String               @map("proprietaire") @db.Uuid
+  owner       User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  appareil    String               @db.VarChar(64)
+  /// Clé publique éphémère de l'appareil qui demande (format Signal, base64).
+  clePublique String               @map("cle_publique") @db.VarChar(64)
+  generation  Int
+  /// Les contacts sollicités : la limite par contact se compte sur eux.
+  sollicites  String[]             @db.Uuid
+  /// `ouverte`, `reconstituee`, `refusee`, `expiree`, `annulee`.
+  etat        String               @default("ouverte") @db.VarChar(12)
+  creeLe      DateTime             @default(now()) @map("cree_le") @db.Timestamptz
+  expireLe    DateTime             @map("expire_le") @db.Timestamptz
+  reponses    E2eeReponseContact[]
+
+  @@index([ownerId, etat])
+  @@map("e2ee_demandes_contacts")
+}
+
+/// La réponse d'un contact : son accord (avec sa part, rescellée pour l'appareil
+/// qui demande) ou son refus. L'enveloppe est effacée une fois le secret refait.
+model E2eeReponseContact {
+  id        String              @id @default(uuid()) @db.Uuid
+  demandeId String              @map("demande") @db.Uuid
+  demande   E2eeDemandeContacts @relation(fields: [demandeId], references: [id], onDelete: Cascade)
+  contactId String              @map("contact") @db.Uuid
+  contact   User                @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  accord    Boolean
+  indice    Int                 @db.SmallInt
+  enveloppe String?
+  creeLe    DateTime            @default(now()) @map("cree_le") @db.Timestamptz
+
+  @@unique([demandeId, contactId])
+  @@map("e2ee_reponses_contact")
+}
+
 model E2eeArchiveBloc {
   id     String @id @default(uuid()) @db.Uuid
   userId String @map("alanyaID") @db.Uuid
@@ -3521,7 +3658,8 @@ model E2eeCleVersion {
   @@map("e2ee_cle_versions")
 }
 
-/// Le chiffré signé d'un message de groupe : base64(0x01 | nonce | GCM | signature).
+/// Le chiffré d'un message de groupe : base64(0x01 | nonce | GCM | signature), ou
+/// au format 2 (10/12/2026) base64(0x02 | nonce | GCM), sans signature par appareil.
 /// Voir `src/services/e2ee-groupe.ts` (web) et `e2ee_groupe.dart` (mobile).
 model E2eeMessageGroupe {
   messageId          String         @id(map: "e2ee_messages_groupe_pkey") @map("message_id") @db.Uuid
@@ -4040,4 +4178,82 @@ model E2eeEmballage {
   @@id([convId, userId, version, versionCompte], map: "e2ee_emballages_pkey")
   @@index([userId, convId], map: "idx_e2ee_emballages_destinataire")
   @@map("e2ee_emballages")
+}
+
+/// La dernière version vue de chaque appareil d'un compte (09/12/2026).
+/// Voir `prisma/manual/2026-12_versions_clients.sql`.
+model AppareilVersion {
+  userId     String   @map("alanyaID") @db.Uuid
+  appareil   String   @db.VarChar(64)
+  plateforme String   @db.VarChar(10)
+  build      Int?
+  version    String?  @db.VarChar(40)
+  vuLe       DateTime @default(now()) @map("vu_le") @db.Timestamptz
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, appareil])
+  @@index([plateforme, build], map: "idx_appareils_versions_plateforme")
+  @@map("appareils_versions")
+}
+
+/// Une fenêtre de la console, affichée au démarrage du site et du téléphone.
+model FenetreApp {
+  id            BigInt          @id @default(autoincrement())
+  titre         String          @db.VarChar(120)
+  texte         String
+  boutonLibelle String?         @map("bouton_libelle") @db.VarChar(60)
+  /// `fermer` | `lien` | `mise_a_jour`
+  boutonAction  String          @default("fermer") @map("bouton_action") @db.VarChar(20)
+  boutonLien    String?         @map("bouton_lien") @db.VarChar(500)
+  /// Le second bouton (11/12/2026) : `bouton2Action` nul = pas de second bouton.
+  bouton2Libelle String?        @map("bouton2_libelle") @db.VarChar(60)
+  bouton2Action  String?        @map("bouton2_action") @db.VarChar(20)
+  bouton2Lien    String?        @map("bouton2_lien") @db.VarChar(500)
+  /// Vide : toutes les plateformes.
+  plateformes   String[]        @default([])
+  buildMin      Int?            @map("build_min")
+  buildMax      Int?            @map("build_max")
+  /// Les mêmes critères que les annonces (`diffusions.ts`).
+  criteres      Json?           @db.JsonB
+  debut         DateTime?       @db.Timestamptz
+  fin           DateTime?       @db.Timestamptz
+  /// `une_fois` | `chaque_demarrage`
+  frequence     String          @default("une_fois") @db.VarChar(20)
+  active        Boolean         @default(true)
+  creePar       String?         @map("cree_par") @db.VarChar(64)
+  creeLe        DateTime        @default(now()) @map("cree_le") @db.Timestamptz
+  majLe         DateTime        @default(now()) @map("maj_le") @db.Timestamptz
+  vues          FenetreAppVue[]
+
+  @@map("fenetres_app")
+}
+
+model FenetreAppVue {
+  fenetreId BigInt     @map("fenetre_id")
+  userId    String     @map("alanyaID") @db.Uuid
+  vueLe     DateTime   @default(now()) @map("vue_le") @db.Timestamptz
+  fenetre   FenetreApp @relation(fields: [fenetreId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([fenetreId, userId])
+  @@map("fenetres_app_vues")
+}
+
+/// Les logos de fête du SITE (10/12/2026) : déposés et programmés depuis la
+/// console. Voir `prisma/manual/2026-12_logos_site.sql` et `src/lib/logos-site.ts`.
+model LogoSite {
+  id      BigInt    @id @default(autoincrement())
+  nom     String    @db.VarChar(80)
+  /// `<empreinte>.webp`, dans `storage/logos`.
+  fichier String    @db.VarChar(64)
+  taille  Int
+  /// Affiché tout de suite, sans date de fin. Un seul à la fois.
+  actif   Boolean   @default(false)
+  debut   DateTime? @db.Timestamptz
+  fin     DateTime? @db.Timestamptz
+  creePar String?   @map("cree_par") @db.VarChar(64)
+  creeLe  DateTime  @default(now()) @map("cree_le") @db.Timestamptz
+  majLe   DateTime  @default(now()) @map("maj_le") @db.Timestamptz
+
+  @@map("logos_site")
 }

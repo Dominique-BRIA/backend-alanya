@@ -17,7 +17,7 @@
 |---|---|---|
 | Back-end (Next.js + `ws-server.mjs`) | `~/Documents/FLUTER/backend-alanya` | `feature/vocal-attente-loop` |
 | Web (React/Vite) | `~/Documents/ALANYA/STAGE-WEB` | `main` |
-| Mobile (Flutter) | `~/Documents/FLUTER/alanya` | `feat/chip-appel-callstyle` |
+| Mobile (Flutter) | `~/Documents/FLUTER/alanya` | `main` |
 
 **Légende des états** — ⬜ à faire · 🟨 en cours · ✅ fait · 🔵 étude de faisabilité · ⛔ écarté (avec le motif)
 
@@ -248,6 +248,29 @@ Référence : `docs/2026-08-21-api-v1-integration.md`. À auditer point par poin
 exigence de parité (l'API v1 a été refaite le 21/08/2026 et personne ne l'avait encore
 intégrée).
 
+#### C2 — Documentation des API pour les développeurs ⬜ *demandé le 04/12/2026, À FAIRE PLUS TARD*
+Demande du user : une documentation des API qu'Alanya Work **produit**, à l'usage des
+développeurs extérieurs qui veulent s'y brancher. Explicitement remise à plus tard — elle est
+épinglée ici pour ne pas se perdre au changement de compte.
+
+**Le point de départ, à auditer avant d'écrire une ligne : l'essentiel existe déjà.**
+- `app/(protected)/developer/documentation.tsx` (dépôt web) documente les **quatre** routes de
+  l'API v1 — `POST /api/v1/messages`, `POST /api/v1/media`, `POST /api/v1/verifications`,
+  `POST /api/v1/verifications/check` — et couvre déjà le webhook, l'en-tête
+  `X-Alanya-Signature` et le 429. C'est la surface **complète** : l'API v1 n'expose rien
+  d'autre (vérifié route par route le 04/12/2026).
+- `docs/2026-08-21-api-v1-integration.md` est la référence interne à jour (16 Ko, 14 sections).
+
+**Ce qui manque n'est donc probablement pas le texte, mais sa place.** Cette documentation vit
+*dans* la console, donc derrière une connexion : un développeur qui évalue Alanya avant de
+créer un compte ne la voit jamais. Le travail est plus vraisemblablement « la sortir de la
+console » et lui donner la forme d'une documentation publique — page autonome, exemples par
+langage, table des codes d'erreur, limites de débit — que « l'écrire ». À confirmer avec le
+user au moment de commencer.
+
+⚠️ À NE PAS CONFONDRE AVEC C1, qui porte sur la **parité des types de messages**, pas sur la
+documentation.
+
 ### D. Stockage
 
 #### D1 — Organisation Cloudflare et rétention 🟨 *socle existant*
@@ -349,15 +372,40 @@ Trois défauts derrière ce seul symptôme, tous côté web :
 
 ### E. Confort d'usage
 
-#### E1 — Affichage « Média chiffré en cours » ⬜
-L'état transitoire affiché pendant le déchiffrement est jugé inesthétique (« avant, il y avait
-un trait au milieu »). À redessiner en indicateur sobre.
+#### E1 — Affichage « Média chiffré en cours » ⛔ tentative ANNULÉE le 20/11
+**Ce qui a été vérifié, et qui vaut pour la suite** : pendant le DÉCHIFFREMENT, les deux
+clients montrent déjà l'aperçu flouté et un indicateur qui tourne — rien à redire. C'est le cas
+« cet appareil n'a pas la clé » qui s'affiche, **des deux côtés**, en une ligne de texte en
+italique à la place du média. Le web n'était donc pas en avance : il n'y avait rien à recopier.
 
-#### E2 — Latence perçue du chemin chiffré ⬜
+Une tuile (cadenas barré, filet, phrase) a été posée sur les deux clients le 07/11, puis
+**annulée le 20/11 sur demande du user** (web : commit retiré avant poussée ; mobile :
+`ebc9f67`). ⚠️ Ne pas la refaire sans qu'il la redemande.
+
+⚠️ **LEÇON À RETENIR DE CETTE ANNULATION** : le commit mobile avait modifié 1771 lignes pour
+une tuile de 30, parce que le fichier était en **CRLF** et qu'un script Python l'a réécrit en
+LF. Toujours ouvrir et écrire avec `newline=""` quand on modifie un fichier par script.
+
+#### E2 — Latence perçue du chemin chiffré ✅ 07/11 (web `081104d`)
 « Le problème n'est pas le chiffrement en tant que tel, c'est juste une petite lenteur. »
-Mesurer le chemin complet d'un média chiffré — dérivation de clé, téléchargement,
-déchiffrement, rendu — et optimiser le maillon le plus lent, chiffres en main. Distinct de A5,
-qui porte sur l'envoi.
+
+**Trouvé et mesuré** : les blocs étaient chiffrés et déchiffrés **un par un**. Chaque appel à
+`crypto.subtle` est un aller-retour vers le fil de chiffrement du navigateur ; en série on le
+paie autant de fois qu'il y a de blocs de 64 Kio — 160 pour 10 Mo, 800 pour 50 Mo.
+
+| Taille | En série | 8 de front | Gain |
+|---|---|---|---|
+| 1 Mo | 9 ms | 5 ms | ×1,85 |
+| 10 Mo | 69 ms | 35 ms | ×1,95 |
+| 50 Mo | 330 ms | 189 ms | ×1,75 |
+
+⚠️ **Plus de fronts n'est pas plus rapide** : à 50 Mo, seize sont plus lents que quatre. Huit
+est le compromis mesuré, commenté avec ses chiffres dans le code.
+🔴 Possible parce que chaque bloc porte son nonce dérivé de son INDICE et s'écrit à une place
+calculée depuis ce même indice — propriété du format, pas un hasard. Le chiffrement à l'ENVOI
+avait le même défaut, corrigé aussi.
+✅ **Le format sur le fil ne change pas d'un octet** : éprouvé à quatre tailles contre l'ancien
+chiffreur reconstruit pour l'occasion, et un fichier d'avant se déchiffre toujours.
 
 #### E3 — Filtres de visage en appel vidéo ⛔ essayé puis RETIRÉ par Dominique
 Barbe, lunettes, grosse tête : ajoutés le 18/10 côté mobile (« effets de visage gratuits et
@@ -371,6 +419,39 @@ contient vraisemblablement la raison de l'abandon.
 ---
 
 ## Journal
+
+- **04/12/2026, soir** — **LES SERVEURS : voir `docs/2026-12-04-serveurs-etat.md`**, écrit ce
+  soir et à lire avant de toucher à une machine. Dominique a migré et basculé le backend sur
+  `NodeJsServer` (54.38.47.211) entre 18 h 58 et 19 h 11 — tunnel privé, PgBouncer, base copiée
+  et vérifiée table par table, ancien serveur en relais, personne coupé. Travail solide : la
+  réinstallation qu'envisageait Steve a été écartée après audit. Ajouté par-dessus : mot de
+  passe Redis changé, et **six instances de l'API derrière nginx** (`25b2353`, `3bd35eb`), avec
+  les tâches de fond cantonnées à une seule. ⬜ **Il manque la clé de déploiement GitHub** —
+  seul Dominique peut la poser, elle est dans ce fichier ; sans elle `./deployer.sh` s'arrête
+  pour tout le monde. ⬜ Et l'application web doit passer de `/webapp/` à la racine : le
+  backend, lui, ne bouge pas.
+
+- **04/12/2026** — **Épinglé à la demande du user : une documentation des API pour les
+  développeurs** (nouveau point C2), à faire plus tard. Relevé au passage, pour que personne
+  ne reprenne de zéro : la console documente déjà les quatre routes de l'API v1, webhook et
+  signature compris ; ce qui manque, c'est qu'elle est derrière une connexion.
+  Hors liste du professeur, le chantier du jour : **le backend déménage sur un serveur
+  indépendant**, la base et l'application web ayant chacune le leur. Conséquences déjà
+  identifiées pour ce serveur-ci — client PostgreSQL 18 et non le serveur, Redis en local,
+  `ws-server.mjs` qui lit `PORT` avant `WS_PORT` (collision avec l'API si `.env` pose `PORT`),
+  et la bascule de protocole à configurer dans nginx, sans quoi le temps réel se tait sans
+  solution de repli (`ws` n'a pas le long-polling de Socket.IO). Rien de livré ce jour sur les
+  14 points.
+
+- **20/11/2026** — ⚠️ **DEUX DOUBLONS ÉVITÉS DE JUSTESSE, ET UN DIAGNOSTIC FAUX.** Dominique a
+  corrigé, dans `9955e48` côté web, les deux défauts signalés par les testeurs : la liste des
+  membres qui couvrait l'écran (c'était bien l'EN-TÊTE, pas un message comme je l'avais conclu)
+  et le crash du dessin sur photo. Il avait aussi déjà écrit la validation du nom à
+  l'inscription, au fichier et à la règle près — mon commit a été abandonné au rebase.
+  **La règle « lire ses commits AVANT d'écrire, pas après » vaut une poussée de retard.**
+  Livré de mon côté et qui tient : la zone d'écriture qui grandit (elle avait une hauteur fixe
+  d'UNE ligne pour 500 caractères admis) et le repli d'un très long message (`dec2baa`).
+  E1 annulé, E2 livré — voir leurs sections.
 
 - **14/11/2026** — Hors liste du professeur : **deux retours des testeurs du web**, livrés côté
   web (`6af9a93`).

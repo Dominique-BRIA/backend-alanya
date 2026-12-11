@@ -1,3 +1,4 @@
+import { trouverParCode } from "@/lib/id-recuperation-compte";
 import { type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, handleError } from "@/lib/http";
@@ -90,14 +91,7 @@ export async function POST(req: NextRequest) {
       identifiant.length === LONGUEUR_ID_RECUPERATION && numero.length > 0;
 
     const compte = formeValide
-      ? await prisma.user.findFirst({
-          where: { idRecuperation: identifiant, publicNumber: numero },
-          // `select` réduit au strict nécessaire : cette route ne rend RIEN du
-          // compte. Confirmer l'existence est déjà tout ce qu'elle a le droit de
-          // dire — un pseudo ou un avatar renvoyés ici transformeraient une
-          // vérification en fuite de données sur un simple couple deviné.
-          select: { id: true },
-        })
+      ? await trouverParCode(identifiant, numero)
       : null;
 
     if (!compte) {

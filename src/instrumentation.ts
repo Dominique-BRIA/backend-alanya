@@ -10,6 +10,34 @@ export async function register() {
   // Pas dans le runtime « edge » : ni Prisma ni le stockage n'y tournent.
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  /*
+   * 🔴 UNE SEULE INSTANCE PORTE CES TÂCHES (04/12/2026).
+   *
+   * L'API tourne désormais en PLUSIEURS processus derrière nginx. Or `register`
+   * est appelée une fois PAR PROCESSUS : sans ce garde, six instances
+   * feraient tourner les trois minuteurs ci-dessous six fois.
+   *
+   * Ce que ça coûterait, mesuré sur le code :
+   *  - les diffusions seraient interrogées toutes les 5 secondes au lieu de 30 ;
+   *  - les purges, six fois par heure pour le même travail ;
+   *  - et surtout le RATTRAPAGE DE BIENVENUE n'est gardé que par un booléen de
+   *    module (`rattrapageEnCours`), donc un par processus : six processus
+   *    pourraient servir le même lot de comptes en même temps, et quelqu'un
+   *    recevrait sa bienvenue plusieurs fois.
+   *
+   * Les diffusions elles-mêmes résisteraient (`FOR UPDATE SKIP LOCKED`) et les
+   * purges sont idempotentes — mais on ne laisse pas une protection dépendre du
+   * nombre de processus qu'un fichier de configuration décide.
+   *
+   * ⚠️ LA POLARITÉ EST VOLONTAIRE : on sort si la variable vaut « 0 », pas si
+   * elle est absente. Une variable oubliée laisse donc le comportement
+   * d'avant — un déploiement à une seule instance, l'ancien serveur et le
+   * développement continuent de fonctionner sans rien déclarer. Seules les
+   * instances SUPPLÉMENTAIRES portent `TACHES_DE_FOND=0`. L'inverse aurait fait
+   * taire les diffusions en silence le jour où quelqu'un oublie la variable.
+   */
+  if (process.env.TACHES_DE_FOND === "0") return;
+
   const { purgerVuesUniques } = await import("@/modules/messaging/vue-unique");
 
   /*

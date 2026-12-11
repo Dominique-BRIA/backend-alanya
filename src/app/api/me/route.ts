@@ -1,8 +1,9 @@
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, handleError } from "@/lib/http";
-import { requireUser, UnauthorizedError } from "@/lib/auth-context";
+import { requireUserOuvert, UnauthorizedError } from "@/lib/auth-context";
 import { nomAffichage } from "@/lib/display-name.mjs";
 import { avatarPublicUrl } from "@/lib/avatar";
 import { memoriserLangue } from "@/lib/langue-compte";
@@ -17,7 +18,9 @@ import {
 export async function GET(req: NextRequest) {
   try {
     await refuserSiMaintenance();
-    const { sub } = requireUser(req);
+    // Application trop ancienne, si la console le demande (`version-client.ts`).
+    await refuserSiVersionAbsente(req);
+    const { sub } = await requireUserOuvert(req);
     const user = await prisma.user.findUnique({ where: { id: sub } });
     if (!user) return fail("Utilisateur introuvable", 404);
     // L'application lit son profil à chaque ouverture : c'est là qu'un compte
@@ -39,7 +42,7 @@ export async function GET(req: NextRequest) {
        * d'afficher l'entrée « Voir mon identifiant » ou, à l'inverse,
        * « Ajouter une adresse ».
        */
-      aIdRecuperation: user.idRecuperation !== null,
+      aIdRecuperation: user.idRecuperation !== null || user.idRecuperationEmpreinte !== null,
       publicNumber: user.publicNumber,
       pseudo: nomAffichage(user),
       avatarUrl: avatarPublicUrl(user.avatarUrl ?? null),

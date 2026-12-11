@@ -8,14 +8,112 @@ export type VersionDatee = { version: number; creeLe: Date };
 
 /**
  * Les versions qu'un membre a le droit de recevoir (conception § 4).
- * Historique caché (`historiqueDepuis` posé à son arrivée) : seulement celles
- * créées à partir de son arrivée — la version tirée pour lui, et les
- * suivantes. Historique visible (`null`) : toutes.
+ *
+ * Historique visible (`historiqueDepuis` nul) : toutes.
+ *
+ * Historique caché — 🔁 FAÇON A (décision du user, 10/12/2026) : seulement
+ * les versions créées À PARTIR de son arrivée. À chaque arrivée, une nouvelle
+ * version est tirée pour tout le groupe (motif ARRIVEE) : le nouveau venu ne
+ * reçoit qu'elle et les suivantes, et ne peut RIEN déchiffrer d'avant — même
+ * si un serveur malveillant lui livrait les anciens messages. (Du 10/12 au
+ * matin, façon B : la version en vigueur à l'arrivée était aussi due.)
  */
 export function versionsDues(versions: VersionDatee[], historiqueDepuis: Date | null): number[] {
   return versions
     .filter((v) => !historiqueDepuis || v.creeLe.getTime() >= historiqueDepuis.getTime())
     .map((v) => v.version);
+}
+
+/**
+ * La plus petite version due à ce membre, pour que les applications filtrent
+ * ce qu'elles lui envoient par l'ancien système (le trousseau entier, sinon).
+ * `null` : toutes. `cleVersion + 1` : aucune encore (la nouvelle version
+ * n'est pas tirée).
+ */
+export function versionMinDue(versions: VersionDatee[], historiqueDepuis: Date | null, cleVersion: number): number | null {
+  if (!historiqueDepuis) return null;
+  const dues = versionsDues(versions, historiqueDepuis);
+  return dues.length ? Math.min(...dues) : cleVersion + 1;
+}
+
+/**
+ * Une nouvelle version est-elle nécessaire ? (façon A, 10-11/12/2026)
+ *
+ *   · ARRIVÉE : un membre arrivé avec l'historique caché n'a encore aucune
+ *     version créée depuis son arrivée ;
+ *   · DÉPART (décision du user, 11/12/2026) : quelqu'un a quitté le groupe, ou
+ *     en a été exclu, APRÈS la création de la version en cours — il la connaît.
+ *
+ * N'importe quel membre qui a les clés la tire (motif ARRIVEE ou DEPART).
+ */
+export function rotationRequise(
+  versions: VersionDatee[],
+  membres: { historiqueDepuis: Date | null }[],
+  departs: { quitteLe: Date | null }[] = [],
+): boolean {
+  if (versions.length === 0) return false;
+  const arrivee = membres.some((m) => m.historiqueDepuis && versionsDues(versions, m.historiqueDepuis).length === 0);
+  if (arrivee) return true;
+  const derniere = Math.max(...versions.map((v) => v.creeLe.getTime()));
+  return departs.some((d) => d.quitteLe !== null && d.quitteLe.getTime() > derniere);
+}
+
+/** Ancien nom, gardé pour les appels existants : la rotation due aux seules arrivées. */
+export function rotationArriveeRequise(versions: VersionDatee[], membres: { historiqueDepuis: Date | null }[]): boolean {
+  return rotationRequise(versions, membres, []);
+}
+
+/**
+ * Les applications qui savent TIRER une nouvelle version d'elles-mêmes
+ * (rattrapage, 11/12/2026) : le téléphone à partir du n° 807, le site à partir
+ * de sa construction du 11/12 à 06:14. Le serveur ne refuse un message écrit
+ * avec une version périmée que si un membre en a une — sinon personne ne
+ * pourrait la tirer, et le groupe serait bloqué.
+ */
+export const BUILD_MIN_ROTATION: Record<string, number> = { android: 807, web: 29949494 };
+
+export function buildSaitTourner(plateforme: string, build: number | null): boolean {
+  if (build === null) return false;
+  if (build === 0) return true; // construction de développement
+  const min = BUILD_MIN_ROTATION[plateforme];
+  return min !== undefined && build >= min;
+}
+
+/**
+ * NOUVEAU FORMAT (format 2) POSSIBLE POUR CE MEMBRE ? — étape 2, 10/12/2026.
+ *
+ * Écrire au format 2 dans un groupe dont un membre a encore une application
+ * qui ne lit que le format 1, c'est lui rendre ces messages illisibles. On
+ * n'écrit donc au format 2 que si CHAQUE membre :
+ *   · a une clé de compte (sans elle, il n'ouvre aucun emballage) ;
+ *   · n'a aucun appareil vivant dont on ne connaît pas une version qui lit le
+ *     format 2. Un appareil « vivant » a une identité qui a relevé depuis
+ *     moins de 30 jours ; une application trop ancienne n'annonce pas sa
+ *     version, d'où la comparaison des deux nombres.
+ * Dans le doute, le groupe reste au format 1 : toujours chiffré, lisible par
+ * tous.
+ */
+export function membrePretFormat2(m: {
+  aCleCompte: boolean;
+  identitesVivantes: number;
+  appareilsAJour: number;
+}): boolean {
+  return m.aCleCompte && m.appareilsAJour >= m.identitesVivantes;
+}
+
+/**
+ * Le premier numéro de construction qui lit le format 2, par plateforme. Le
+ * téléphone l'a su avant le n° 803, mais 803 est le premier qui annonce sa
+ * version : un numéro plus petit ne peut pas se présenter. Le site est
+ * toujours à jour après un rechargement. 0 = construction de développement.
+ */
+export const BUILD_MIN_FORMAT2: Record<string, number> = { android: 803, ios: 1, web: 1 };
+
+export function buildLitFormat2(plateforme: string, build: number | null): boolean {
+  if (build === null) return false;
+  if (build === 0) return true;
+  const min = BUILD_MIN_FORMAT2[plateforme];
+  return min !== undefined && build >= min;
 }
 
 /** Les versions 1…cleVersion, datées par les lignes connues (epoch sinon). */

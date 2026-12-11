@@ -22,8 +22,11 @@ const CORS_HEADERS = {
    *
    * `X-Alanya-Capacites` (07/11/2026) : ce que sait faire l'appareil
    * (« sfu »), envoyé en décrochant ou en entrant en réunion.
+   *
+   * `X-Alanya-Version` (09/12/2026) : plateforme et numéro de construction de
+   * l'application (`src/lib/version-client.ts`).
    */
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Api-Key, X-Envoi-Jeton, X-Alanya-Capacites",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Api-Key, X-Envoi-Jeton, X-Alanya-Capacites, X-Alanya-Version",
   "Access-Control-Max-Age": "86400",
 };
 

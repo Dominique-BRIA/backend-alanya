@@ -6,7 +6,9 @@ import { verifySchema } from "@/lib/validation";
 import { verifyOtp } from "@/lib/otp";
 import { signSetupToken } from "@/lib/jwt";
 import { generateUniquePublicNumber } from "@/lib/publicNumber";
+import { empreinteIdRecuperation, tirerIdRecuperation } from "@/lib/id-recuperation";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { sendRecoveryCodeEmail } from "@/lib/mailer";
 
 const MAX_ATTEMPTS = 5;
 
@@ -47,24 +49,65 @@ export async function POST(req: NextRequest) {
 
     // Crée l'utilisateur s'il n'existe pas, en générant son numéro public.
     let user = await prisma.user.findUnique({ where: { email } });
+    let codeNeuf: string | null = null;
     if (!user) {
       const publicNumber = await generateUniquePublicNumber();
+      /*
+       * 🔴 LE CODE DE RÉCUPÉRATION AUSSI, AVEC UNE ADRESSE (27/11/2026, demande
+       * du user). Il n'était tiré que pour une inscription sans adresse ; tout
+       * compte en a désormais un, montré une fois à la fin de l'inscription.
+       * Il double l'adresse : perdue ou fermée, le compte se reprend encore.
+       */
+      // Rangé haché (28/11/2026) : il ouvre aussi la sauvegarde.
+      codeNeuf = tirerIdRecuperation();
       user = await prisma.user.create({
-        data: { email, emailVerified: true, publicNumber },
+        data: {
+          email,
+          emailVerified: true,
+          publicNumber,
+          idRecuperationEmpreinte: await empreinteIdRecuperation(codeNeuf),
+        },
       });
-    } else if (!user.emailVerified) {
+    } else if (!user.emailVerified || !user.passwordHash) {
+      // Inscription reprise avant la fin : le code n'a jamais été montré
+      // jusqu'au bout — on en tire un neuf, que l'écran de fin montrera.
+      codeNeuf = user.passwordHash ? null : tirerIdRecuperation();
       user = await prisma.user.update({
         where: { id: user.id },
-        data: { emailVerified: true },
+        data: {
+          emailVerified: true,
+          ...(codeNeuf
+            ? { idRecuperation: null, idRecuperationEmpreinte: await empreinteIdRecuperation(codeNeuf) }
+            : {}),
+        },
       });
     }
 
     const setupToken = signSetupToken(user.id);
+    const needsSetup = !user.passwordHash;
+    /*
+     * 🔴 LE CODE PART AUSSI PAR COURRIEL (décision du user, 28/11/2026 : « ce
+     * sera un moyen de garder leur code »). EN FOND : l'inscription n'attend
+     * pas le fournisseur, et un envoi perdu ne la fait pas échouer — l'écran
+     * de fin montre le code de toute façon.
+     */
+    if (needsSetup && codeNeuf && user.email) {
+      void sendRecoveryCodeEmail(user.email, codeNeuf, {
+        alanyaId: user.publicNumber,
+        langue: req.headers.get("accept-language"),
+      });
+    }
     return ok({
       message: "Email vérifié",
       setupToken,
       publicNumber: user.publicNumber,
-      needsSetup: !user.passwordHash,
+      needsSetup,
+      /*
+       * ⚠️ SEULEMENT TANT QUE L'INSCRIPTION N'EST PAS FINIE : c'est l'écran de
+       * fin qui le montre. Un compte déjà fait ne le rend jamais par cette
+       * route — il le relit dans ses réglages, mot de passe à l'appui.
+       */
+      ...(needsSetup && codeNeuf ? { idRecuperation: codeNeuf } : {}),
     });
   } catch (err) {
     return handleError(err);

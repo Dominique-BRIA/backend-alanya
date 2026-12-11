@@ -8,6 +8,26 @@ import { refusMediaEnClair } from "@/lib/e2ee-clair.mjs";
 import { refusAnnonce } from "@/lib/groupe-droits.mjs";
 import { ecritureVersOfficiel } from "@/lib/compte-officiel.mjs";
 import type { ChargeGroupe } from "@/lib/e2ee-groupe-charge";
+import { etatArrivees } from "@/lib/e2ee-v2";
+
+/* Une mémoire de 5 s par groupe et par version : l'état se recalcule au plus
+   une fois par rafale de messages, et une nouvelle version change la clé. */
+const memoireRotation = new Map<string, { le: number; bloque: boolean }>();
+async function rotationBloqueEnvoi(convId: string, cleVersion: number): Promise<boolean> {
+  const cle = `${convId}:${cleVersion}`;
+  const connu = memoireRotation.get(cle);
+  if (connu && Date.now() - connu.le < 5_000) return connu.bloque;
+  let bloque = false;
+  try {
+    const e = await etatArrivees(convId, cleVersion);
+    bloque = e.rotationArrivee && e.rotationPossible;
+  } catch {
+    bloque = false;
+  }
+  if (memoireRotation.size > 5_000) memoireRotation.clear();
+  memoireRotation.set(cle, { le: Date.now(), bloque });
+  return bloque;
+}
 
 /**
  * LE CŒUR D'ENVOI D'UN MESSAGE — partagé par la route de conversation et par
@@ -286,6 +306,16 @@ export async function creerMessage(params: {
   }
   if (groupe) {
     if (groupe.version !== conversation!.cleVersion) return { ok: false, motif: "VERSION_PERIMEE" };
+    /*
+     * 🔴 UNE VERSION QUE CONNAÎT QUELQU'UN QUI EST PARTI, OU QU'UN ARRIVANT NE
+     * PEUT PAS LIRE (11/12/2026, décision du user) : refusée comme périmée.
+     * L'application met le message en attente, tire la nouvelle version (ou
+     * attend qu'un autre membre la tire) et le renvoie. Seulement si un membre
+     * a une application qui sait la tirer — sinon le groupe serait bloqué.
+     */
+    if (await rotationBloqueEnvoi(params.convId, conversation!.cleVersion)) {
+      return { ok: false, motif: "VERSION_PERIMEE" };
+    }
     const identite = await prisma.e2eeIdentite.findUnique({
       where: { userId_deviceId: { userId: expediteurId, deviceId: groupe.appareil } },
       select: { id: true },

@@ -4,7 +4,8 @@
  *
  * Le client envoie `{ chiffre: true, groupe: { version, corps, appareil } }` :
  *
- *   · `corps`    : base64( 0x01 | nonce 12 | chiffré + étiquette 16 | signature 64 ) ;
+ *   · `corps`    : base64( 0x01 | nonce 12 | chiffré + étiquette 16 | signature 64 ),
+ *                  ou, au format 2 (10/12/2026), base64( 0x02 | nonce 12 | chiffré + étiquette 16 ) ;
  *   · `version`  : la version de la clé du groupe utilisée ;
  *   · `appareil` : l'identifiant Signal de l'appareil qui a chiffré et signé.
  *
@@ -24,6 +25,17 @@ const TAILLE_MIN = 1 + 12 + 16 + 64;
 
 /** Le premier octet du corps : le format v1 (`FORMAT_GROUPE` côté clients). */
 const FORMAT_GROUPE = 0x01;
+
+/**
+ * LE FORMAT 2 (`FORMAT_GROUPE_V2` côté clients) : sans signature par appareil,
+ * l'expéditeur est garanti par les données associées. Accepté depuis le
+ * 10/12/2026 — les clients ne l'écrivent que quand `GET …/e2ee` rend
+ * `format2: true` (tous les membres le lisent).
+ */
+const FORMAT_GROUPE_V2 = 0x02;
+
+/** Octet de format, nonce, étiquette GCM. */
+const TAILLE_MIN_V2 = 1 + 12 + 16;
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -63,6 +75,9 @@ export function lireChargeGroupe(brut: unknown): ChargeGroupe | null | undefined
   if (typeof g.corps !== "string" || g.corps.length > CORPS_GROUPE_MAX) return null;
   if (g.corps.length % 4 !== 0 || !BASE64.test(g.corps)) return null;
   const octets = Buffer.from(g.corps, "base64");
-  if (octets.length < TAILLE_MIN || octets[0] !== FORMAT_GROUPE) return null;
+  const valide =
+    (octets[0] === FORMAT_GROUPE && octets.length >= TAILLE_MIN) ||
+    (octets[0] === FORMAT_GROUPE_V2 && octets.length >= TAILLE_MIN_V2);
+  if (!valide) return null;
   return { version: g.version, corps: g.corps, appareil: g.appareil };
 }

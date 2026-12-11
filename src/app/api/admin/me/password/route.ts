@@ -36,7 +36,7 @@ export const PUT = routeAdmin("profile.password", async (req, session) => {
 
   await prisma.user.update({
     where: { id: session.userId },
-    data: { passwordHash: await hashPassword(corps.data.newPassword) },
+    data: { passwordHash: await hashPassword(corps.data.newPassword), motDePasseChangeLe: new Date() },
   });
   return okAdmin({ message: "Mot de passe modifié avec succès" });
 });

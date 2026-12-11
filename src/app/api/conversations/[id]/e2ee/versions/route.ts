@@ -6,6 +6,7 @@ import { withAuth } from "@/lib/auth-context";
 import { isGroupAdmin } from "@/lib/groups";
 import { previensDesPersonnes } from "@/lib/salle-temps-reel";
 import { deposerMessageSysteme, nomPourAvis } from "@/lib/messages-systeme";
+import { etatArrivees } from "@/lib/e2ee-v2";
 
 /**
  * UNE NOUVELLE VERSION DE LA CLÉ D'UN GROUPE CHIFFRÉ (lot 2c, cours ch. 31).
@@ -35,7 +36,10 @@ import { deposerMessageSysteme, nomPourAvis } from "@/lib/messages-systeme";
  * a été chiffré, et les membres gardent les anciennes clés pour le relire.
  */
 
-const MOTIFS = new Set(["EXCLUSION", "MANUEL"]);
+// ARRIVEE (10/12/2026, façon A) : la nouvelle version tirée quand un membre
+// arrive dans un groupe à historique caché.
+// DEPART (11/12/2026) : la nouvelle version tirée après le départ d'un membre.
+const MOTIFS = new Set(["EXCLUSION", "MANUEL", "ARRIVEE", "DEPART"]);
 
 const entierPositif = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 1;
@@ -55,7 +59,7 @@ export const POST = withAuth(
       return fail("« attendue » (≥ 2) et « appareil » sont requis", 400, "BAD_BODY");
     }
     if (typeof motif !== "string" || !MOTIFS.has(motif)) {
-      return fail("« motif » : EXCLUSION ou MANUEL", 400, "BAD_BODY");
+      return fail("« motif » : EXCLUSION, MANUEL, ARRIVEE ou DEPART", 400, "BAD_BODY");
     }
 
     const conv = await prisma.conversation.findUnique({
@@ -77,7 +81,15 @@ export const POST = withAuth(
     if (!conv.isGroup || !conv.e2eeActif) {
       return fail("Ce n'est pas un groupe chiffré", 409, "PAS_GROUPE_CHIFFRE");
     }
-    if (!isGroupAdmin(conv.participants, userId)) {
+    if (motif === "ARRIVEE" || motif === "DEPART") {
+      /*
+       * N'IMPORTE QUEL MEMBRE, MAIS SEULEMENT QUAND IL LE FAUT (façon A,
+       * 10/12/2026) : un arrivant à historique caché attend sa première
+       * version. Sinon, refusé — un membre ne change pas la clé à sa guise.
+       */
+      const { rotationArrivee } = await etatArrivees(convId, conv.cleVersion);
+      if (!rotationArrivee) return fail("Aucune arrivée ni aucun départ n'attend de nouvelle clé.", 409, "ROTATION_INUTILE");
+    } else if (!isGroupAdmin(conv.participants, userId)) {
       return fail("Seul un administrateur peut changer la clé du groupe.", 403, "ADMIN_REQUIS");
     }
 

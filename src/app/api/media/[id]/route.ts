@@ -2,9 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import { fail, handleError, HttpError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { peutEntendreAccueil } from "@/lib/repondeur.mjs";
-import { withAuth, requireUser, UnauthorizedError } from "@/lib/auth-context";
+import { withAuth, requireUserOuvertOuJeton, UnauthorizedError } from "@/lib/auth-context";
 import { formesStockeesPour } from "@/lib/avatar";
-import { verifyAccessToken } from "@/lib/jwt";
 import {
   adressePublique,
   dureeCacheRedirectionSignee,
@@ -19,19 +18,9 @@ import { vueUniqueServie } from "@/modules/messaging/vue-unique";
 
 
 // Récupère l'userId via le Bearer OU via ?token= (utile pour le côté web,
-// qui ne peut pas envoyer d'en-tête Authorization).
-function resolveUserId(req: NextRequest): string {
-  try {
-    return requireUser(req).sub;
-  } catch {
-    const token = req.nextUrl.searchParams.get("token");
-    if (token) {
-      const payload = verifyAccessToken(token);
-      if (payload.scope === "access") return payload.sub;
-    }
-    throw new UnauthorizedError("Token manquant ou invalide");
-  }
-}
+// qui ne peut pas envoyer d'en-tête Authorization) — session ouverte exigée
+// (`requireUserOuvertOuJeton`, 11/12/2026).
+const resolveUserId = requireUserOuvertOuJeton;
 
 /**
  * Le média illustre-t-il un STATUT que ce demandeur a le droit de voir ?
@@ -68,7 +57,7 @@ async function peutVoirStatutDuMedia(userId: string, mediaId: string): Promise<b
 // message d'accueil de quelqu'un qu'on vient d'appeler sans réponse.
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const userId = resolveUserId(req);
+    const userId = await resolveUserId(req);
     const { id } = await ctx.params;
 
     const media = await prisma.mediaFile.findUnique({
@@ -261,11 +250,19 @@ export const DELETE = withAuth(async (_req, userId, ctx) => {
   if (!media) return fail("Média introuvable", 404, "NOT_FOUND");
   if (media.ownerId !== userId) return fail("Accès refusé", 403, "FORBIDDEN");
 
+  /*
+   * 🐛 LE FICHIER PEUT ÊTRE PARTAGÉ (10/12/2026). Un transfert crée une
+   * nouvelle ligne qui désigne LE MÊME fichier stocké : l'effacer ici rendait
+   * illisibles toutes les copies transférées, chez les autres. On ne l'efface
+   * que s'il n'est plus désigné par aucune autre ligne — la règle de la
+   * console (`supprimerMedia`, `lib/gestion/plateforme.ts`).
+   */
+  await prisma.mediaFile.delete({ where: { id } });
+  const encorePartage = await prisma.mediaFile.count({ where: { url: media.url, espace: media.espace } });
   // ⚠️ AVEC SON ESPACE. Un média public effacé dans le bucket privé ne
   // disparaîtrait de nulle part, et resterait lisible de tout Internet — le
   // pire des deux mondes.
-  await deleteStored(media.url, media.espace);
-  await prisma.mediaFile.delete({ where: { id } });
+  if (encorePartage === 0) await deleteStored(media.url, media.espace);
 
   return NextResponse.json({ ok: true }, { status: 200 });
 });

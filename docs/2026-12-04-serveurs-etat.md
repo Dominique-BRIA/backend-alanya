@@ -1,0 +1,285 @@
+# État des trois serveurs — mis à jour le 10/12/2026
+
+> **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
+> `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
+> comptes Claude, la discussion se perd, le fichier reste. **Celui qui avance met cette page à
+> jour dans le même lot que son travail.**
+
+## Les trois machines
+
+| Rôle | Accès | Ce qui y vit |
+|---|---|---|
+| **Backend** | `ssh ubuntu@54.38.47.211` — `NodeJsServer` | API (**6 instances**), temps réel, console, **l'application web**, nginx, SearXNG, **Redis** (depuis le 08/12) |
+| **Base** | `ssh ubuntu@ns3017353.ip-149-202-81.eu` **depuis le poste de Dominique** (le backend n'a pas de clé vers elle) — `ServerDB` | PostgreSQL 18, PgBouncer (Redis y est **arrêté** depuis le 08/12) |
+| **Ancien VPS** | `ssh ubuntu@141.95.170.46` | **Relais pur** vers le backend, rien d'autre |
+
+Le backend est du matériel physique (`systemd-detect-virt` → `none`) : Xeon E-2236, 6 cœurs /
+12 fils, 31 Gio, 2 × 3,6 To en RAID 1 sain.
+
+⚠️ **L'ancien VPS ne sert plus que de portier.** Sa seule configuration active
+(`sites-enabled/alanya-vers-nouveau`) relaie `location /` vers `https://54.38.47.211`, sans
+aucune exception. Son API est arrêtée depuis le 04/12 à 19 h 10, et sa base locale est figée
+sur le port 5434. Tant que le DNS n'est pas basculé, c'est lui qui répond au nom de domaine.
+
+---
+
+## Les adresses, et ce qui répond à chacune
+
+| Adresse | Qui répond |
+|---|---|
+| `alanyavox.com/` | **l'application web** (depuis le 05/12 ; c'était le backend) |
+| `alanyavox.com/webapp/…` | redirection 301 vers `/…`, **fin du chemin conservée** |
+| `alanyavox.com/api/…` | le backend — **n'a jamais bougé** |
+| `alanyavox.com/ws` | le temps réel — **n'a jamais bougé** |
+| `alanyavox.com/gestion` | la console — **n'a jamais bougé** |
+| `/g/`, `/i/`, `/u/`, `/_next/`, `/badges/`, `/ivr/`, les logos, `/.well-known/` | le backend |
+
+🔴 **Le backend ne déménagera pas.** Les APK déjà installés appellent `/api/` ; déplacer ce
+chemin les casserait tous d'un coup, sans recours à distance.
+
+---
+
+## Fait le 04/12 au soir
+
+- **Migration et bascule, par Dominique** (18 h 58 – 19 h 11) : tunnel privé, PgBouncer, base
+  copiée et vérifiée table par table, certificats repris, ancien serveur en relais. Scripts
+  dans `~/serveurs-alanya` sur le backend. ⚠️ **Ces scripts ne sont dans aucun dépôt.**
+- **Mot de passe Redis changé** sur les deux machines (voir le piège n° 1).
+- **Six instances de l'API** derrière nginx (`25b2353`, `3bd35eb`) : ports 3010–3015,
+  `deploiement/ecosystem-api.config.cjs`, bloc `upstream alanya_api` dans
+  `/etc/nginx/conf.d/alanya-upstream.conf`, `pm2 save` posé. Le port 3000 n'écoute plus.
+- **Tâches de fond cantonnées à `alanya-api-1`** (`TACHES_DE_FOND=0` sur les autres).
+
+## Fait le 05/12
+
+- ✅ **La clé de déploiement est posée** par Dominique. `./deployer.sh` fonctionne par un
+  simple `ssh`, pour tout le monde. Les trois dépôts ont chacun la leur, et chaque dépôt sait
+  laquelle employer par sa configuration Git locale (`core.sshCommand`) — donc aucun alias SSH
+  dans les scripts, et `deployer.sh` est inchangé de ce côté.
+- ✅ **L'application web est passée à la racine** (dépôt web `a96b976` pour la partie
+  versionnée). `VITE_APP_BASE_PATH=/`, reconstruite sur le backend, nginx réécrit, redirection
+  depuis `/webapp/`. Vérifié depuis l'Internet public de bout en bout.
+- ✅ **Garde posée dans `~/serveurs-alanya/commun.sh`** : `ecrire_nginx()` ne réécrit plus le
+  fichier du site s'il porte la marque « application web A LA RACINE ». Sans elle, une seule
+  exécution du script effaçait tous les chemins nommés ci-dessous — **sans erreur**.
+  ⚠️ **Le gabarit lui-même garde l'ancienne forme.** À Dominique de le mettre à jour quand il
+  voudra ; le fichier vivant `/etc/nginx/sites-available/alanya` est la référence.
+
+## Fait le 07/12
+
+- ✅ **Partition EFI recopiée** sur le second disque, sur les deux machines :
+  `/usr/local/sbin/alanya-synchro-efi`, relancé après chaque installation de paquets par
+  `/etc/apt/apt.conf.d/99-alanya-synchro-efi`.
+- ✅ **Alertes de disque par courriel** (msmtp, `/etc/msmtprc`, `/etc/aliases`) sur les deux
+  machines ; essai `mdadm --test` reçu.
+- ✅ **La copie de la nuit en clair (`sauvegarde-b2`, 3 h 30) est arrêtée** dans la crontab du
+  backend (ancienne crontab : `~/crontab.avant-arret-sauvegarde-b2`). pgBackRest la remplace.
+- `maxmemory` de Redis était déjà à 2 Go.
+
+## Fait le 08/12 — Redis revient sur le backend
+
+- **Pourquoi** : Redis ne garde presque rien (aucune clé durable, moins de 2 Mo) ; il sert
+  surtout de **bus** entre les 6 API et le temps réel. Par le tunnel, chaque message coûtait
+  2,4 ms aller ; en local, quelques centièmes.
+- **Backend** : paquet `redis-server` 7.0.15, réglages repris du serveur de base dans
+  `/etc/redis/alanya.conf` (même piège n° 1, même mot de passe, 2 Go, AOF chaque seconde), mais
+  **écoute sur `127.0.0.1` et `::1` seulement**. `REDIS_URL` vise `127.0.0.1:6379` ; ancien
+  `.env` gardé en `.env.avant-redis-local-20261208-084332`.
+- **Serveur de base** : `redis-server` **arrêté et désactivé** (`systemctl disable --now`) ;
+  le paquet et `/etc/redis/alanya.conf` y restent.
+- ⚠️ **Les connexions à Redis s'ouvrent à la première utilisation**, pas au démarrage : juste
+  après une relance, aucune connexion n'est un état normal. Le temps réel ne se connecte que
+  lorsqu'un client patiente dans une file.
+- **Retour en arrière** : `sudo systemctl enable --now redis-server` sur le serveur de base,
+  remettre la copie du `.env`, puis `pm2 reload deploiement/ecosystem-api.config.cjs
+  --update-env` et `pm2 restart alanya-ws --update-env`.
+
+## Fait le 10/12 — versions des applications
+
+- Chaque application envoie `X-Alanya-Version: <plateforme>/<build>[/<version>]` et
+  se connecte au temps réel avec `plateforme`, `build`, `version`, `appareil`. Le
+  serveur garde la dernière version de chaque appareil : table `appareils_versions`
+  (migration `prisma/manual/2026-12_versions_clients.sql`, avec `fenetres_app` et
+  `fenetres_app_vues`). Code : `src/lib/version-client.ts`, `src/lib/fenetres-app.ts`.
+- Réglages de la console dans `gestion_reglage` : `application.reglages` (versions
+  minimales, refus des applications sans version, lien Play Store) et
+  `application.apk` (l'APK déposé).
+- ⚠️ **L'APK déposé depuis la console vit sur le disque du backend**, dans
+  `~/backend-alanya/storage/application/alanya-<build>.apk` (un seul fichier, le
+  précédent est effacé au dépôt suivant). Il est servi par
+  `/api/app/telechargement/apk`, pour la page publique `alanyavox.com/telecharger`.
+- Le refus des applications sans version (réglage console, éteint par défaut)
+  répond **426 `MISE_A_JOUR_OBLIGATOIRE`** : même place que la maintenance
+  (connexion, rafraîchissement, routes authentifiées, `/api/me`). La console, la
+  clé d'API et les pages publiques ne sont jamais refusées.
+
+- **Aperçu des liens** (`/api/link-preview`) : il ne lit plus que des pages
+  publiques (mêmes gardes que la recherche web de l'Assistant, `lireHtml()` de
+  `src/lib/web/lecture-page.ts`). Une adresse interne répond 400 `ADRESSE_REFUSEE`.
+- **Groupes chiffrés** : à la connexion au temps réel, `ws-server.mjs` signale à un
+  compte (20 s après, une fois par 10 min, 50 groupes au plus) les groupes où il
+  peut compléter des clés manquantes (`e2ee_manquants`).
+- **APK publiés depuis la CI** : téléchargés sur le backend dans
+  `~/apk-ci/build-<numéro>/`, puis publiés vers `storage/application/`.
+
+## Fait le 10/12 (suite) — groupes chiffrés v2 et logos du site
+
+- **Groupes chiffrés** (étapes 2 à 5) : `GET /api/conversations/:id/e2ee` rend
+  `format2` (tous les membres lisent le format 2) ; le serveur accepte les corps
+  `0x02`. N'importe quel membre déclenche le chiffrement d'un groupe ;
+  `GET /api/e2ee/groupes-a-chiffrer` sert aux applications à chiffrer les groupes
+  prêts dès leur démarrage. Historique caché : le nouveau venu reçoit la version de
+  clé en vigueur à son arrivée.
+- **Personne retirée d'un groupe** : `GET …/messages` répond 403 `PLUS_MEMBRE`
+  (avec qui l'a retirée), et le temps réel la prévient par `groupe_retire`. Le pont
+  de `ws-server.mjs` accepte la famille de signaux `groupe_*` : **le temps réel doit
+  être redémarré** avec ce lot.
+- **Logos de fête du site** (pas du téléphone) : table `logos_site` (migration
+  `prisma/manual/2026-12_logos_site.sql`), page « Logos du site » de la console.
+  ⚠️ **Les images vivent sur le disque du backend**, dans
+  `~/backend-alanya/storage/logos/<empreinte>.webp` (256 px, quelques Ko, réduites
+  par la console avant l'envoi). Servies par `/api/app/logo/<fichier>` (cache d'un
+  an) ; le logo du moment par `/api/app/logo` (une minute au plus). Rien à ajouter
+  dans nginx : tout passe par `/api/`.
+
+## Fait le 11/12
+
+- **Sessions coupées tout de suite** : le jeton d'accès porte `sid` (sa ligne
+  `refresh_tokens`) ; l'API (`withAuth`, `requireUserOuvert`) et le temps réel
+  (connexion, puis balayage toutes les 20 s, fermeture 4001) refusent une
+  session révoquée (`src/lib/session-ouverte.mjs`, mémoire de 5 s). Restent sur
+  l'ancien délai de 15 min : lecture d'un média, son du répondeur, export.
+- **Console** : nombre de sessions web par compte (`PUT /api/admin/users/:id/sessions`,
+  permission `users.sessions`, super-admin).
+- **APK** : reprise après coupure (`Range`, 206, `ETag`) ; un APK par processeur
+  depuis la CI (64 bits principal `alanya-<n>.apk`, 32 bits `alanya-<n>-32bits.apk`,
+  champ `ancien` de `application.apk`, `?type=ancien`). ⚠️ Ne jamais revenir à
+  l'APK universel (Android numérote les APK séparés 2000 + n et 1000 + n).
+- **Groupes, façon A** : nouvelle clé à chaque arrivée quand l'historique est
+  caché (motif `ARRIVEE`, `rotationArrivee`, `versionMinCle`).
+- **Médias** : transfert d'un média chiffré par référence (`POST /api/media/:id/reprise`) ;
+  un fichier partagé n'est plus effacé tant qu'une ligne le désigne
+  (`DELETE /api/media/:id`, suppression d'un groupe depuis la console).
+
+- **Serveur de la base : HTTPS pour `partners.alanya.cloud`** (la plateforme
+  partenaires, que le collègue viendra héberger). nginx + certbot ; certificat
+  Let's Encrypt jusqu'au 11/03/2027, renouvellement automatique vérifié
+  (`certbot renew --dry-run`) ; HTTP redirigé vers HTTPS ; page d'attente neutre
+  dans `/var/www/partners`, bloc `/etc/nginx/sites-available/partners-alanya-cloud`.
+  Pare-feu : 80 et 443 ouverts ; la base et PgBouncer n'écoutent toujours que
+  sur le tunnel et en local.
+- **Agent OVH « OneApp Executor » arrêté** sur le serveur de la base (accord du
+  user) : il occupait le port 80. Dossier déplacé en `~/oneapp.arrete-20261211` ;
+  son lanceur cloud-init (`/var/lib/cloud/scripts/per-instance/10-oneapp-launch`)
+  ne s'exécute qu'à la première installation.
+- **APK 807 publié** en deux morceaux (64 bits 97 Mo, 32 bits 83 Mo).
+- **Groupes : nouvelle clé à chaque départ** (serveur `27e0b6f`, déployé le 11/12 à 08 h 02) :
+  un départ ou une exclusion rend la rotation nécessaire (`rotationRequise` avec les départs) ;
+  tant qu'elle n'est pas faite, un envoi avec la clé en cours est refusé (`VERSION_PERIMEE`) si
+  un membre a une application capable (téléphone n° 807 et plus, site du 11/12). Sauvegarde
+  d'avant : `~/sauvegardes-alanya/alanya-20261211-080223.sql.gz`.
+- **Site `6625330` déployé** : comptes multiples dans le navigateur (se déconnecter garde le
+  compte, données rangées dans la base IndexedDB `alanya-comptes-ranges` du navigateur ;
+  « Dissocier » le retire). Aucun changement serveur pour ce lot.
+- **APK 808 publiée** (comptes multiples ; 64 bits 97 Mo, 32 bits 84 Mo), 807 retirée.
+- **Fenêtres à deux boutons** (serveur `7a915b4`, migration `2026-12_fenetres_deux_boutons.sql`
+  appliquée par le déploiement : colonnes `bouton2_*`) ; le démarrage sert `boutons` et garde
+  `bouton`. Site `66825d0` et console `9cd9a9c` déployés : aperçu sur téléphone des fenêtres et
+  de la mise à jour obligatoire, icône d'onglet Alanya pour la console. Le téléphone affichera
+  le second bouton à partir de l'APK 809.
+- **APK 809 publiée** (fenêtres à deux boutons sur le téléphone), 808 retirée.
+- **Serveur `fe1678e` déployé** : média, son du répondeur et export (`?token=`) refusés dès
+  que la session est fermée (`requireUserOuvertOuJeton`) — plus de délai de 15 min. Garde
+  des membres : 3 exceptions justifiées. **Site `3f096d8`** : barre latérale repliée avec
+  « Changer de compte » et « Se déconnecter », « Plus tard » d'une demande de clé tenu 24 h.
+- **Demandes de clé qui revenaient chaque jour** (`e2ee_demandes_cle` : un téléphone servi deux
+  fois, jamais livré) : la clé temporaire est rangée dans le coffre du téléphone depuis l APK 810.
+- **APK 810 publiée** le 11/12 (clé temporaire dans le coffre), 809 retirée.
+
+## Reste à faire
+
+1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
+   relais ; la bascule supprime un détour réseau à chaque requête et rend l'ancien VPS inutile.
+   Aucune reconstruction du web n'est nécessaire : il appelle le nom de domaine, pas une IP.
+2. ✅ **Ménage sur le backend (10/12)** : le paquet Node 22 n'était déjà plus installé ; son
+   dépôt (`nodesource.sources`) est retiré, gardé en `~/nodesource.sources.retire-20261210`.
+   Node = nvm v24.23.0, `/usr/local/bin/node` en est un lien. La crontab est vide depuis
+   l'arrêt de la tâche de 3 h 30 (07/12) ; l'ancienne passait déjà par ce lien. ⚠️ Lancer
+   `deployer.sh` par ssh demande de charger nvm d'abord (`. ~/.nvm/nvm.sh`), sinon pm2
+   est introuvable et le script s'arrête au redémarrage, après avoir construit.
+3. Prévenir les testeurs qui ont **ajouté l'application à leur écran d'accueil** : retirer et
+   remettre le raccourci (la portée du service d'arrière-plan a changé).
+
+---
+
+## Les pièges vérifiés, qui coûtent une soirée chacun
+
+1. 🔴 **Le mot de passe Redis ne se change PAS avec `requirepass`.** Dernière ligne de
+   `/etc/redis/redis.conf` : `include /etc/redis/alanya.conf`, chargé **après tout le reste**,
+   qui contient `user default off` et `user alanya on >MOTDEPASSE …`. C'est un **utilisateur
+   ACL** ; `requirepass` ne gouverne que `default`, qui est coupé. Le modifier ne produit
+   **aucun effet et aucune erreur**. Il faut éditer la ligne `user alanya` dans `alanya.conf`
+   puis redémarrer — `ACL SAVE` échouerait, `aclfile` n'est pas utilisé.
+2. **`ws-server.mjs` lit `PORT` AVANT `WS_PORT`.** Un `PORT=` dans `.env` ferait démarrer le
+   temps réel sur le port de l'API.
+3. **Le fichier pm2 doit s'appeler `.config.cjs`**, pas `.cjs`. Sous un autre nom, pm2 le prend
+   pour un programme à exécuter : il lance le fichier, aucune instance n'est créée, et il ne
+   dit rien.
+4. **`deployer.sh` ne fait que REDÉMARRER.** Première mise en service :
+   `pm2 start deploiement/ecosystem-api.config.cjs`, `pm2 start ws-server.mjs --name alanya-ws
+   --node-args=--env-file=.env`, puis `pm2 save`.
+5. 🔴 **LE REPLI DE L'APPLICATION AVALE TOUT CE QU'ON N'A PAS NOMMÉ.** Depuis que
+   `location /` sert l'application web, un chemin absent de la configuration nginx reçoit
+   `index.html` **avec un statut 200**. Pas de 404, pas d'erreur : juste la mauvaise réponse.
+   L'en-tête de `src/services/pdf-worker.ts` (dépôt web) l'avait écrit des années plus tôt :
+   *« un repli SPA qui renvoie autre chose fait tout échouer même avec un statut 200 »*.
+   **Le contrôle doit porter sur le TYPE de la réponse, pas sur son code.**
+6. 🔴 **ET LA LISTE DES ROUTES NE SUFFIT PAS : IL Y A AUSSI DES FICHIERS.** `next build`
+   imprime 292 routes, dont 5 hors `/api` (`/`, `/g/[code]`, `/i/[jeton]`, `/u/[numero]`,
+   `/apple-icon.png`). Mais `backend-alanya/public/` contient **neuf fichiers servis à la
+   racine du domaine**, qu'aucune liste de routes ne montre :
+
+   | Fichier | Ce qui casse sans lui |
+   |---|---|
+   | `/logo-alanya-officiel.png`, `/logo-alanya.png` | la photo du compte officiel |
+   | `/badges/officiel.png`, `/verifie.png`, `/enseigne.png` | les badges à côté des noms |
+   | `/ivr/*.mp3` (3) | les accueils et musiques d'attente des centres d'appels |
+   | `/.well-known/assetlinks.json` | **la vérification des liens Android** |
+
+   Le dernier est le plus coûteux : Android télécharge ce fichier pour autoriser l'application
+   à ouvrir les liens `/u/`, `/i/` et `/g/`. S'il reçoit la page de l'application web à la
+   place, la vérification échoue et **tous les liens partagés cessent d'ouvrir l'application
+   mobile** — ils ouvrent le navigateur. Sans erreur, sans message.
+
+   ⚠️ **Ajouter un fichier dans `backend-alanya/public/` oblige à ajouter un bloc dans nginx.**
+7. **Le sous-domaine `api.alanyavox.com` est une fausse bonne idée.** Il changerait l'origine,
+   donc la politique de contenu (fabriquée à la construction par `greffonCsp` depuis
+   `VITE_API_BASE_URL`) et le CORS. C'est le chemin qui casse les aperçus. Le déménagement à la
+   racine, lui, a gardé la même origine : il n'y a rien eu à refaire de ce côté.
+
+## Les contrôles qui disent tout
+
+Santé du backend (base, cache, les trois seaux de stockage) :
+
+```sh
+curl -s http://127.0.0.1:3010/api/health
+```
+
+Les neuf fichiers servis à la racine — **aucun ne doit répondre `text/html`** :
+
+```sh
+for f in /logo-alanya-officiel.png /logo-alanya.png /badges/officiel.png /badges/verifie.png \
+         /badges/enseigne.png /ivr/accueil.mp3 /ivr/attente-lift-me-up.mp3 \
+         /ivr/attente-together-again-jazz.mp3 /.well-known/assetlinks.json; do
+  printf "%-44s " "$f"
+  curl -sk -o /dev/null -w "%{http_code} %{content_type}\n" -H "Host: alanyavox.com" "https://127.0.0.1$f"
+done
+```
+
+Les pages du backend doivent citer `_next` — un `x0` veut dire que l'application les a avalées :
+
+```sh
+for p in /u/00000000 /i/essai /g/essai; do
+  printf "%-16s _next x%s\n" "$p" "$(curl -sk -H 'Host: alanyavox.com' "https://127.0.0.1$p" | grep -c '_next')"
+done
+```

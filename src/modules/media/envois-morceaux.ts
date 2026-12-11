@@ -5,7 +5,7 @@ import { type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/auth-context";
+import { requireUserOuvert } from "@/lib/auth-context";
 import {
   ASSEMBLAGE_BLOQUE_MS,
   ENVOIS_EN_COURS_MAX,
@@ -98,7 +98,7 @@ export async function envoiParJetonOuProprietaire(
   id: string,
 ): Promise<EnvoiMorceaux> {
   if (req.headers.get(ENTETE_JETON)) return envoiParJeton(req, id);
-  return envoiDuProprietaire(id, requireUser(req).sub);
+  return envoiDuProprietaire(id, (await requireUserOuvert(req)).sub);
 }
 
 /** L'envoi, s'il appartient à ce compte ; 404 sinon (même réponse que « inconnu »). */

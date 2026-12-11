@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { ok, fail, handleError } from "@/lib/http";
@@ -8,7 +9,7 @@ import { generateOtpCode, hashOtp } from "@/lib/otp";
 import { MOTIF, sendOtpEmail } from "@/lib/mailer";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { generateUniquePublicNumber } from "@/lib/publicNumber";
-import { genererIdRecuperationUnique } from "@/lib/id-recuperation";
+import { empreinteIdRecuperation, tirerIdRecuperation } from "@/lib/id-recuperation";
 import { signSetupToken } from "@/lib/jwt";
 
 // POST /api/auth/register
@@ -16,6 +17,8 @@ import { signSetupToken } from "@/lib/jwt";
 export async function POST(req: NextRequest) {
   try {
     await refuserSiMaintenance();
+    // Application trop ancienne, si la console le demande (`version-client.ts`).
+    await refuserSiVersionAbsente(req);
     const rl = await rateLimit(`register:${clientIp(req)}`, 5, 60_000);
     if (!rl.allowed) return fail("Trop de demandes, réessayez plus tard", 429, "RATE_LIMITED");
 
@@ -41,12 +44,14 @@ export async function POST(req: NextRequest) {
      */
     if (email === undefined) {
       const publicNumber = await generateUniquePublicNumber();
-      const idRecuperation = await genererIdRecuperationUnique();
+      // Rangé haché (28/11/2026) : il ouvre aussi la sauvegarde.
+      const idRecuperation = tirerIdRecuperation();
+      const idRecuperationEmpreinte = await empreinteIdRecuperation(idRecuperation);
       const user = await prisma.user.create({
         // `emailVerified` reste FAUX et c'est exact : il n'y a pas d'adresse à
         // vérifier. `/api/auth/setup` lit désormais l'absence d'adresse, plus
         // ce drapeau, pour savoir si le compte a le droit d'aller au bout.
-        data: { email: null, emailVerified: false, publicNumber, idRecuperation },
+        data: { email: null, emailVerified: false, publicNumber, idRecuperationEmpreinte },
       });
 
       return ok({

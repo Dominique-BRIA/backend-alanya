@@ -32,6 +32,15 @@ const EXCEPTIONS = [
   // Participants d'un APPEL et d'une RÉUNION : d'autres modèles, sans départ.
   { fichier: "src/lib/repondeur.mjs", extrait: "participants: { some: { userId: accueil.userId } }" },
   { fichier: "src/app/api/meetings/route.ts", extrait: "participants: { some: { IDparticipant: userId } }" },
+  // Vérifiées le 11/12/2026 — aucune ne donne accès à un ancien membre :
+  // la recherche a DÉJÀ refusé un ancien membre (`assertParticipant`, ligne
+  // au-dessus) ; elle ne relit sa propre ligne que pour la date d'effacement.
+  { fichier: "src/app/api/conversations/[id]/messages/search/route.ts", extrait: "const moi = await prisma.participant.findUnique({" },
+  // Signaler un groupe : un ancien membre (exclu, souvent) DOIT pouvoir le faire.
+  { fichier: "src/lib/gestion/signalements.ts", extrait: "where: { id: c.convId, isGroup: true, participants: { some: { userId: auteurId } } }," },
+  // Rejoindre par lien : on relit l'ANCIENNE ligne pour savoir s'il a été
+  // exclu (`excluPar`) ; l'appartenance active est vérifiée juste avant.
+  { fichier: "src/lib/groupe-adhesion.ts", extrait: "const ancienne = await prisma.participant.findUnique({" },
 ]
 
 const MOTIFS = [

@@ -57,7 +57,9 @@ const conf = {
   bucket: process.env.B2_BUCKET,
   keyId: process.env.B2_KEY_ID,
   applicationKey: process.env.B2_APPLICATION_KEY,
-  baseUrl: process.env.DATABASE_URL,
+  // La base en direct, pas à travers PgBouncer en mode transaction :
+  // `pg_dump` y perdrait ses réglages de session (04/12/2026).
+  baseUrl: process.env.DATABASE_URL_DIRECTE || process.env.DATABASE_URL,
 };
 
 function echec(message) {

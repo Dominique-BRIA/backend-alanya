@@ -632,6 +632,23 @@ export async function pushDemandeGroupe(prisma, { recipientId, convId, groupe, d
  * La réponse des admins, au DEMANDEUR seul (18/11/2026). Acceptée, toucher la
  * notification ouvre le groupe.
  */
+/**
+ * Les contacts de récupération (27/11/2026) : une invitation, ou une demande
+ * d'aide. Le texte est générique — un nom, jamais d'appareil ni de lieu.
+ */
+export async function pushRecuperation(prisma, { recipientId, quoi, nom }) {
+  if (!isPushEnabled()) return;
+  const qui = nom?.trim() || "Un de vos contacts";
+  await sendPushToUser(prisma, recipientId, {
+    title: "Alanya Work",
+    body:
+      quoi === "demande"
+        ? `${qui} demande votre aide pour retrouver ses anciens messages`
+        : `${qui} vous choisit comme contact de récupération`,
+    data: { type: "e2ee_recuperation", quoi },
+  });
+}
+
 export async function pushDecisionGroupe(prisma, { recipientId, convId, groupe, accepte }) {
   if (!isPushEnabled()) return;
   const nom = groupe?.trim() || "Groupe";

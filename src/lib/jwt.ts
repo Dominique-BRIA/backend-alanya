@@ -7,6 +7,12 @@ export type TokenScope = "access" | "refresh" | "setup";
 export interface TokenPayload {
   sub: string; // userId
   scope: TokenScope;
+  /**
+   * La session (ligne `refresh_tokens`) qui a émis ce jeton d'accès
+   * (10/12/2026) : l'API et le temps réel vérifient qu'elle est encore
+   * ouverte (`session-ouverte.mjs`). Absent des jetons plus anciens.
+   */
+  sid?: string;
 }
 
 function sign(
@@ -18,8 +24,8 @@ function sign(
   return jwt.sign(payload, secret, { expiresIn, ...options } as SignOptions);
 }
 
-export function signAccessToken(userId: string): string {
-  return sign({ sub: userId, scope: "access" }, env.jwt.accessSecret(), env.jwt.accessTtl);
+export function signAccessToken(userId: string, sid?: string): string {
+  return sign({ sub: userId, scope: "access", ...(sid ? { sid } : {}) }, env.jwt.accessSecret(), env.jwt.accessTtl);
 }
 
 /**

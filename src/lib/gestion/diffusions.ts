@@ -57,7 +57,9 @@ import { auteurId, type SessionAdmin } from "./session";
 export const BOUTONS_MAX = 3;
 const LIBELLE_BOUTON_MAX = 60;
 /// Les écrans qu'un bouton peut ouvrir — ceux de la bienvenue.
-const ECRANS_BOUTON = ["profile", "statuses", "help"] as const;
+/// `recuperation` (07/12/2026) : les contacts de récupération, pour inviter
+/// chacun à les choisir.
+const ECRANS_BOUTON = ["profile", "statuses", "help", "recuperation"] as const;
 
 const MAX_CONDITIONS = 20;
 const MAX_IDS = 500;
@@ -67,9 +69,23 @@ const PLANIFICATION_MAX_JOURS = 90;
 /// Durée du verrou d'un tour, renouvelée en cours de route.
 const VERROU = "2 minutes";
 
-const CHAMPS = ["idPays", "idCompany", "type_compte", "created_at", "last_seen"] as const;
+/// `plateforme`, `build_android`, `android_sans_version` (09/12/2026) : le ciblage
+/// par version d'application (`src/lib/version-client.ts`).
+///  - `plateforme` : le compte a un appareil de cette plateforme qui envoie sa
+///    version (`eq` / `in` sur « android », « ios », « web ») ;
+///  - `build_android` : il a un téléphone Android de ce numéro de construction
+///    (`eq`, `before` = plus ancien que, `after` = plus récent que, `between`) ;
+///  - `android_sans_version` (`eq` vrai) : il a un téléphone Android dont
+///    l'application n'envoie aucune version — d'avant ce lot. C'est la seule
+///    façon d'atteindre ces téléphones, qui n'affichent pas les fenêtres.
+const CHAMPS = [
+  "idPays", "idCompany", "type_compte", "created_at", "last_seen",
+  "plateforme", "build_android", "android_sans_version",
+] as const;
 type Champ = (typeof CHAMPS)[number];
 const CHAMPS_DATES: ReadonlySet<Champ> = new Set(["created_at", "last_seen"]);
+const PLATEFORMES_CIBLE = ["android", "ios", "web"] as const;
+const buildSchema = z.number().int().min(0).max(2_000_000_000);
 
 const dateSchema = z.union([
   z.string().datetime({ offset: true }),
@@ -85,7 +101,19 @@ const conditionSchema = z
   })
   .superRefine((c, ctx) => {
     const estDate = CHAMPS_DATES.has(c.field);
-    const valide = estDate
+    const plateforme = z.enum(PLATEFORMES_CIBLE);
+    const valide =
+      c.field === "plateforme"
+        ? c.op === "eq" ? plateforme.safeParse(c.value).success
+          : c.op === "in" ? z.array(plateforme).min(1).max(3).safeParse(c.value).success
+          : false
+      : c.field === "build_android"
+        ? (c.op === "eq" || c.op === "before" || c.op === "after") ? buildSchema.safeParse(c.value).success
+          : c.op === "between" ? z.tuple([buildSchema, buildSchema]).safeParse(c.value).success
+          : false
+      : c.field === "android_sans_version"
+        ? c.op === "eq" && c.value === true
+      : estDate
       ? (c.op === "before" || c.op === "after") ? dateSchema.safeParse(c.value).success
         : c.op === "between" ? z.tuple([dateSchema, dateSchema]).safeParse(c.value).success
         : false
@@ -136,7 +164,8 @@ const BASE: Prisma.UserWhereInput = {
   typeCompte: { not: TYPE_COMPTE_OFFICIEL },
 };
 
-const COLONNE: Record<Champ, "idPays" | "idCompany" | "typeCompte" | "createdAt" | "lastSeen"> = {
+type ChampColonne = Exclude<Champ, "plateforme" | "build_android" | "android_sans_version">;
+const COLONNE: Record<ChampColonne, "idPays" | "idCompany" | "typeCompte" | "createdAt" | "lastSeen"> = {
   idPays: "idPays",
   idCompany: "idCompany",
   type_compte: "typeCompte",
@@ -144,12 +173,40 @@ const COLONNE: Record<Champ, "idPays" | "idCompany" | "typeCompte" | "createdAt"
   last_seen: "lastSeen",
 };
 
+/** Les trois critères de version d'application (09/12/2026), ou `null`. */
+function filtreVersion(c: Criteres["conditions"][number]): Prisma.UserWhereInput | null {
+  if (c.field === "plateforme") {
+    const liste = (c.op === "in" ? c.value : [c.value]) as string[];
+    return { appareilsVersions: { some: { plateforme: { in: liste } } } };
+  }
+  if (c.field === "build_android") {
+    const build: Prisma.IntNullableFilter =
+      c.op === "eq" ? { equals: c.value as number }
+      : c.op === "before" ? { lt: c.value as number }
+      : c.op === "after" ? { gt: c.value as number }
+      : { gte: (c.value as number[])[0], lte: (c.value as number[])[1] };
+    return { appareilsVersions: { some: { plateforme: "android", build } } };
+  }
+  if (c.field === "android_sans_version") {
+    return {
+      pushDevices: { some: { platform: "android" } },
+      appareilsVersions: { none: { plateforme: "android" } },
+    };
+  }
+  return null;
+}
+
 /** Traduit des critères GELÉS en filtre Prisma. */
 export function filtreDepuisCriteres(criteres: Criteres): Prisma.UserWhereInput {
   const maintenant = new Date();
   const et: Prisma.UserWhereInput[] = [BASE];
   for (const c of criteres.conditions) {
-    const col = COLONNE[c.field];
+    const version = filtreVersion(c);
+    if (version) {
+      et.push(version);
+      continue;
+    }
+    const col = COLONNE[c.field as ChampColonne];
     let filtre: unknown;
     if (c.op === "eq") filtre = c.value;
     else if (c.op === "in") filtre = { in: c.value };

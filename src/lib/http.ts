@@ -5,8 +5,8 @@ export function ok<T>(data: T, status = 200) {
   return NextResponse.json(data, { status });
 }
 
-export function fail(message: string, status = 400, code?: string) {
-  return NextResponse.json({ error: { message, code } }, { status });
+export function fail(message: string, status = 400, code?: string, details?: Record<string, unknown>) {
+  return NextResponse.json({ error: { message, code, ...(details ?? {}) } }, { status });
 }
 
 // Erreur métier portant un code HTTP explicite.

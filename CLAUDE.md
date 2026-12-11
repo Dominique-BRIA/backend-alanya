@@ -14,6 +14,23 @@
 > fichier reste. Toute session qui reprend ce chantier commence par le lire et le met à jour
 > dans le même lot que le code.
 
+> 🖥️ **LES SERVEURS — à lire avant d'en toucher un :**
+> `backend-alanya/docs/2026-12-04-serveurs-etat.md`
+> Depuis le 04/12/2026 il y a **trois machines** : le backend (`NodeJsServer`, 54.38.47.211),
+> la base (`ServerDB`, joignable en `10.88.0.1` par un tunnel privé depuis le backend) et
+> l'ancien VPS, réduit au rôle de relais. Ce fichier porte l'état réel de chacune, ce qui
+> reste à faire, la **clé de déploiement GitHub** qui manque encore — sans elle
+> `./deployer.sh` s'arrête pour tout le monde — et **six pièges vérifiés sur place**, dont
+> celui-ci, qui coûte une soirée : le mot de passe Redis ne se change **pas** avec
+> `requirepass`, et s'y tromper ne produit ni erreur ni effet.
+>
+> 🔴 **Depuis le 05/12, `alanyavox.com/` sert l'APPLICATION WEB**, plus le backend. Celui-ci
+> garde `/api/`, `/ws`, `/gestion`, `/g/`, `/i/`, `/u/` — et **neuf fichiers de `public/`
+> servis à la racine du domaine** (logos, badges, sons d'attente, `assetlinks.json`). Tout
+> chemin absent de la configuration nginx reçoit désormais la page de l'application **avec un
+> statut 200** : pas d'erreur, juste la mauvaise réponse. **Ajouter un fichier dans `public/`
+> oblige à ajouter un bloc dans nginx.**
+
 ## 🚀 API Développeur v1 (`src/app/api/v1/messages/send/route.ts`)
 
 - **Fonction** : Envoi de messages texte via l'API Développeur Alanya.
