@@ -18,11 +18,23 @@ import { type VersionClient } from "@/lib/version-client";
  * application sans version n'en reçoit jamais.
  */
 
+export interface BoutonServi {
+  libelle: string | null;
+  action: "fermer" | "lien" | "mise_a_jour";
+  lien: string | null;
+}
+
 export interface FenetreServie {
   id: string;
   titre: string;
   texte: string;
-  bouton: { libelle: string | null; action: "fermer" | "lien" | "mise_a_jour"; lien: string | null };
+  /** Le premier bouton : ce que lisent les applications d'avant le 11/12/2026. */
+  bouton: BoutonServi;
+  /**
+   * Un ou deux boutons (11/12/2026), le premier en tête. Les applications
+   * récentes lisent cette liste ; les anciennes n'affichent que `bouton`.
+   */
+  boutons: BoutonServi[];
   frequence: "une_fois" | "chaque_demarrage";
 }
 
@@ -56,19 +68,22 @@ export async function fenetresPour(userId: string, v: VersionClient | null): Pro
   for (const f of candidates) {
     if (retenues.length >= MAX_FENETRES) break;
     if (f.criteres && !(await compteVise(userId, f.criteres))) continue;
+    const premier = bouton(f.boutonLibelle, f.boutonAction, f.boutonLien);
     retenues.push({
       id: String(f.id),
       titre: f.titre,
       texte: f.texte,
-      bouton: {
-        libelle: f.boutonLibelle,
-        action: (["lien", "mise_a_jour"].includes(f.boutonAction) ? f.boutonAction : "fermer") as FenetreServie["bouton"]["action"],
-        lien: f.boutonAction === "lien" ? f.boutonLien : null,
-      },
+      bouton: premier,
+      boutons: f.bouton2Action ? [premier, bouton(f.bouton2Libelle, f.bouton2Action, f.bouton2Lien)] : [premier],
       frequence: f.frequence === "chaque_demarrage" ? "chaque_demarrage" : "une_fois",
     });
   }
   return retenues;
+}
+
+function bouton(libelle: string | null, action: string, lien: string | null): BoutonServi {
+  const a = (["lien", "mise_a_jour"].includes(action) ? action : "fermer") as BoutonServi["action"];
+  return { libelle, action: a, lien: a === "lien" ? lien : null };
 }
 
 /** Le compte répond-il aux critères (ceux des annonces) ? Critères illisibles : non. */

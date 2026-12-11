@@ -166,6 +166,10 @@ const fenetreSchema = z
     boutonLibelle: z.union([z.string().trim().max(60), z.null()]).optional(),
     boutonAction: z.enum(["fermer", "lien", "mise_a_jour"]).default("fermer"),
     boutonLien: z.union([z.string().trim().url().max(500).startsWith("https://"), z.literal(""), z.null()]).optional(),
+    // Le second bouton, facultatif (11/12/2026) : nul = pas de second bouton.
+    bouton2Libelle: z.union([z.string().trim().max(60), z.null()]).optional(),
+    bouton2Action: z.union([z.enum(["fermer", "lien", "mise_a_jour"]), z.null()]).optional(),
+    bouton2Lien: z.union([z.string().trim().url().max(500).startsWith("https://"), z.literal(""), z.null()]).optional(),
     plateformes: z.array(z.enum(["android", "ios", "web"])).max(3).default([]),
     buildMin: buildOuNul.optional(),
     buildMax: buildOuNul.optional(),
@@ -178,6 +182,9 @@ const fenetreSchema = z
   .superRefine((f, ctx) => {
     if (f.boutonAction === "lien" && !f.boutonLien) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Le bouton « lien » demande une adresse https" });
+    }
+    if (f.bouton2Action === "lien" && !f.bouton2Lien) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Le second bouton « lien » demande une adresse https" });
     }
     if (f.buildMin != null && f.buildMax != null && f.buildMin > f.buildMax) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Version minimale au-dessus de la maximale" });
@@ -201,6 +208,9 @@ function lireFenetre(brut: unknown) {
     boutonLibelle: f.boutonLibelle || null,
     boutonAction: f.boutonAction,
     boutonLien: f.boutonAction === "lien" ? f.boutonLien || null : null,
+    bouton2Action: f.bouton2Action ?? null,
+    bouton2Libelle: f.bouton2Action ? f.bouton2Libelle || null : null,
+    bouton2Lien: f.bouton2Action === "lien" ? f.bouton2Lien || null : null,
     plateformes: [...new Set(f.plateformes)],
     buildMin: f.buildMin ?? null,
     buildMax: f.buildMax ?? null,
@@ -222,6 +232,9 @@ export function presenterFenetre(f: LigneFenetre, vues = 0) {
     boutonLibelle: f.boutonLibelle,
     boutonAction: f.boutonAction,
     boutonLien: f.boutonLien,
+    bouton2Libelle: f.bouton2Libelle,
+    bouton2Action: f.bouton2Action,
+    bouton2Lien: f.bouton2Lien,
     plateformes: f.plateformes,
     buildMin: f.buildMin,
     buildMax: f.buildMax,

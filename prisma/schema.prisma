@@ -4205,6 +4205,10 @@ model FenetreApp {
   /// `fermer` | `lien` | `mise_a_jour`
   boutonAction  String          @default("fermer") @map("bouton_action") @db.VarChar(20)
   boutonLien    String?         @map("bouton_lien") @db.VarChar(500)
+  /// Le second bouton (11/12/2026) : `bouton2Action` nul = pas de second bouton.
+  bouton2Libelle String?        @map("bouton2_libelle") @db.VarChar(60)
+  bouton2Action  String?        @map("bouton2_action") @db.VarChar(20)
+  bouton2Lien    String?        @map("bouton2_lien") @db.VarChar(500)
   /// Vide : toutes les plateformes.
   plateformes   String[]        @default([])
   buildMin      Int?            @map("build_min")
