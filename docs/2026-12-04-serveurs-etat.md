@@ -142,6 +142,25 @@ chemin les casserait tous d'un coup, sans recours à distance.
   an) ; le logo du moment par `/api/app/logo` (une minute au plus). Rien à ajouter
   dans nginx : tout passe par `/api/`.
 
+## Fait le 11/12
+
+- **Sessions coupées tout de suite** : le jeton d'accès porte `sid` (sa ligne
+  `refresh_tokens`) ; l'API (`withAuth`, `requireUserOuvert`) et le temps réel
+  (connexion, puis balayage toutes les 20 s, fermeture 4001) refusent une
+  session révoquée (`src/lib/session-ouverte.mjs`, mémoire de 5 s). Restent sur
+  l'ancien délai de 15 min : lecture d'un média, son du répondeur, export.
+- **Console** : nombre de sessions web par compte (`PUT /api/admin/users/:id/sessions`,
+  permission `users.sessions`, super-admin).
+- **APK** : reprise après coupure (`Range`, 206, `ETag`) ; un APK par processeur
+  depuis la CI (64 bits principal `alanya-<n>.apk`, 32 bits `alanya-<n>-32bits.apk`,
+  champ `ancien` de `application.apk`, `?type=ancien`). ⚠️ Ne jamais revenir à
+  l'APK universel (Android numérote les APK séparés 2000 + n et 1000 + n).
+- **Groupes, façon A** : nouvelle clé à chaque arrivée quand l'historique est
+  caché (motif `ARRIVEE`, `rotationArrivee`, `versionMinCle`).
+- **Médias** : transfert d'un média chiffré par référence (`POST /api/media/:id/reprise`) ;
+  un fichier partagé n'est plus effacé tant qu'une ligne le désigne
+  (`DELETE /api/media/:id`, suppression d'un groupe depuis la console).
+
 ## Reste à faire
 
 1. **Le DNS** vers `54.38.47.211`, puis `certbot renew --dry-run`. Tout fonctionne déjà par le
