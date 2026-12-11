@@ -195,6 +195,11 @@ chemin les casserait tous d'un coup, sans recours à distance.
 - **Demandes de clé qui revenaient chaque jour** (`e2ee_demandes_cle` : un téléphone servi deux
   fois, jamais livré) : la clé temporaire est rangée dans le coffre du téléphone depuis l APK 810.
 - **APK 810 publiée** le 11/12 (clé temporaire dans le coffre), 809 retirée.
+- **Versions dans la console** (serveur `acdb02f`, console `5ce22b4`, déployés le 11/12) : listes
+  déroulantes des versions connues, format vérifié (Android/iPhone 1..999999, site 8 chiffres),
+  statistiques par plateforme, comptes par version (`GET /api/admin/application/versions`),
+  versions dans la fiche utilisateur ; lien de la fiche App Store (`lienAppStore`). Aucune
+  migration. Branche iPhone `feat/ios` alignée (mobile `19b1b85`, serveur `c1e73a4`), non déployée.
 
 ## Reste à faire
 
