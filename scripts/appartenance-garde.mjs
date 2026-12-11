@@ -41,6 +41,9 @@ const EXCEPTIONS = [
   // Rejoindre par lien : on relit l'ANCIENNE ligne pour savoir s'il a été
   // exclu (`excluPar`) ; l'appartenance active est vérifiée juste avant.
   { fichier: "src/lib/groupe-adhesion.ts", extrait: "const ancienne = await prisma.participant.findUnique({" },
+  // Inscriptions inachevées : on vérifie seulement que la conversation est
+  // celle de bienvenue (l'officiel y figure), pas qu'un membre y est actif.
+  { fichier: "src/lib/inscriptions-inachevees.ts", extrait: "every: { conv: { isGroup: false, participants: { some: { user: { typeCompte: TYPE_COMPTE_OFFICIEL } } } } }," },
 ]
 
 const MOTIFS = [

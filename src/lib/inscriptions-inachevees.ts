@@ -1,4 +1,5 @@
 import { type Prisma } from "@prisma/client";
+import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
 
 /**
  * LES INSCRIPTIONS INACHEVÉES (11/12/2026).
@@ -14,6 +15,12 @@ import { type Prisma } from "@prisma/client";
  * (`typeCompte = 0`, compte personnel seulement). Et rien n'est retenu qui
  * porte la moindre trace d'usage : session, message, conversation, version
  * d'application, nom ou pseudo.
+ *
+ * ⚠️ SAUF LA BIENVENUE : le compte officiel ouvre d'office une conversation
+ * avec chaque nouveau compte (et le rattrapage de bienvenue l'a fait pour les
+ * anciens). Une conversation À DEUX avec l'officiel, où le compte n'a jamais
+ * écrit, n'est pas une trace d'usage — 14 des 29 comptes du 11/12/2026
+ * n'avaient que celle-là. Toute AUTRE conversation protège le compte.
  */
 export const INSCRIPTION_INACHEVEE: Prisma.UserWhereInput = {
   typeCompte: 0,
@@ -24,7 +31,9 @@ export const INSCRIPTION_INACHEVEE: Prisma.UserWhereInput = {
     { OR: [{ pseudo: null }, { pseudo: "" }] },
   ],
   refreshTokens: { none: {} },
-  participations: { none: {} },
+  participations: {
+    every: { conv: { isGroup: false, participants: { some: { user: { typeCompte: TYPE_COMPTE_OFFICIEL } } } } },
+  },
   sentMessages: { none: {} },
   appareilsVersions: { none: {} },
 };

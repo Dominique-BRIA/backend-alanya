@@ -52,8 +52,16 @@ export async function purgerInscriptionsInachevees(avant: Date) {
   for (const c of cibles) {
     try {
       // Revérifié dans la suppression même : un compte terminé entre-temps reste.
-      const r = await prisma.user.deleteMany({ where: { id: c.id, ...inacheveesAvant(avant) } });
-      comptes += r.count;
+      // Sa conversation de bienvenue (à deux, avec l'officiel) part avec lui :
+      // laissée, elle n'aurait plus qu'un seul participant.
+      const r = await prisma.$transaction(async (tx) => {
+        const encore = await tx.user.findFirst({ where: { id: c.id, ...inacheveesAvant(avant) }, select: { id: true } });
+        if (!encore) return 0;
+        const convs = await tx.participant.findMany({ where: { userId: c.id }, select: { convId: true } });
+        if (convs.length) await tx.conversation.deleteMany({ where: { id: { in: convs.map((p) => p.convId) }, isGroup: false } });
+        return (await tx.user.deleteMany({ where: { id: c.id } })).count;
+      });
+      comptes += r;
     } catch {
       gardes++;
     }
