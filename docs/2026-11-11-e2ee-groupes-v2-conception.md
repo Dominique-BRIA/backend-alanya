@@ -133,7 +133,20 @@ La version 2 le rend **cryptographique** :
 | Historique **visible** (défaut) | L'appareil de celui qui ajoute emballe **toutes** les versions pour le nouveau venu. |
 | Historique **caché** | ~~L'appareil de celui qui ajoute crée la version **n + 1**, l'emballe pour **tous** les membres ; le nouveau venu ne reçoit **que** n + 1.~~ **Remplacé le 10/12/2026 (voir ci-dessous).** Le nouveau venu reçoit la version **en vigueur à son arrivée** et les suivantes ; le serveur ne lui livre aucun message d'avant. |
 
-> **Décision du user, 10/12/2026 : « ne jamais livrer l'historique ».** Pas de
+> **🔁 FAÇON A, adoptée le 10/12/2026 au soir (remplace la façon B ci-dessous).**
+> À chaque arrivée dans un groupe à historique caché, une nouvelle version est
+> tirée pour tout le groupe (motif `ARRIVEE`) : par l'appareil qui ajoute, ou,
+> à défaut (lien d'invitation, demande acceptée, ajout sans application), par
+> le premier membre en ligne qui a les clés — le serveur le signale
+> (`rotationArrivee` dans `…/e2ee/manquants`) et n'accepte ce motif d'un simple
+> membre que dans ce cas. Le nouveau venu n'a droit qu'aux versions créées
+> depuis son arrivée (`versionsDues`, règle stricte) ; l'ancien système ne lui
+> envoie que celles-là (`versionMinCle` dans la liste des membres). Dans le
+> trousseau, le motif reste `MANUEL` : les applications déjà installées
+> refusent un motif inconnu. Vérifié : l'appareil d'un arrivant ne détient
+> aucune clé d'avant son arrivée.
+
+> *Façon B, du 10/12 au matin, abandonnée* — « ne jamais livrer l'historique ». Pas de
 > nouvelle clé à chaque arrivée. Le nouveau venu ne lit rien d'avant parce que
 > le serveur ne lui livre pas ces messages (`historique_depuis`, filtre de
 > `GET …/messages`) et refuse de lui déposer une version plus ancienne
