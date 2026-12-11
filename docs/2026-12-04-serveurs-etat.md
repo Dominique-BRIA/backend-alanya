@@ -173,6 +173,14 @@ chemin les casserait tous d'un coup, sans recours à distance.
   son lanceur cloud-init (`/var/lib/cloud/scripts/per-instance/10-oneapp-launch`)
   ne s'exécute qu'à la première installation.
 - **APK 807 publié** en deux morceaux (64 bits 97 Mo, 32 bits 83 Mo).
+- **Groupes : nouvelle clé à chaque départ** (serveur `27e0b6f`, déployé le 11/12 à 08 h 02) :
+  un départ ou une exclusion rend la rotation nécessaire (`rotationRequise` avec les départs) ;
+  tant qu'elle n'est pas faite, un envoi avec la clé en cours est refusé (`VERSION_PERIMEE`) si
+  un membre a une application capable (téléphone n° 807 et plus, site du 11/12). Sauvegarde
+  d'avant : `~/sauvegardes-alanya/alanya-20261211-080223.sql.gz`.
+- **Site `6625330` déployé** : comptes multiples dans le navigateur (se déconnecter garde le
+  compte, données rangées dans la base IndexedDB `alanya-comptes-ranges` du navigateur ;
+  « Dissocier » le retire). Aucun changement serveur pour ce lot.
 
 ## Reste à faire
 
