@@ -31,6 +31,7 @@ const EXCEPTIONS = [
   { fichier: "src/modules/messaging/access.ts", extrait: "{ participants: { some: { userId: userB } } }" },
   // Participants d'un APPEL et d'une RÉUNION : d'autres modèles, sans départ.
   { fichier: "src/lib/repondeur.mjs", extrait: "participants: { some: { userId: accueil.userId } }" },
+  { fichier: "src/app/api/call-recordings/route.ts", extrait: "participants: { some: { userId, joinedAt: { not: null } } }" },
   { fichier: "src/app/api/meetings/route.ts", extrait: "participants: { some: { IDparticipant: userId } }" },
   // Vérifiées le 11/12/2026 — aucune ne donne accès à un ancien membre :
   // la recherche a DÉJÀ refusé un ancien membre (`assertParticipant`, ligne
