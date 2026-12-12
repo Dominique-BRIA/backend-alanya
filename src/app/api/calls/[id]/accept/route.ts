@@ -88,9 +88,11 @@ export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
    * conversation commence. Le porter par l'événement temps réel aurait obligé
    * chaque client à le corréler avec son propre décrochage.
    *
-   * ⚠️ **NI CONSENTEMENT NI NOTIFICATION DE L'APPELANT** — décision explicite du
-   * user (20/08/2026), tracée ici et dans `enregistrementPourAgent` pour que ce
-   * soit un choix et non un oubli. Rien n'est annoncé au correspondant.
+   * 🔴 **ANNONCÉ AVANT DE COMMENCER** (décision du user, 12/12/2026). La réponse
+   * ne dit plus « enregistre » : elle dit « cet appel est à enregistrer, APRÈS
+   * l'annonce ». `enregistrer` reste dans la réponse, TOUJOURS FAUX : c'est ce
+   * champ que lisent les applications d'avant, qui enregistraient sans rien
+   * annoncer — elles cessent donc d'elles-mêmes, sans mise à jour.
    *
    * Silencieux en cas d'échec, et `false` par défaut : une lecture ratée ne doit
    * ni empêcher de décrocher, ni déclencher un enregistrement non autorisé.
@@ -126,9 +128,11 @@ export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
      */
     type: part.call.type,
     activeParticipants,
-    /// Le client n'enregistre que si le serveur le lui dit. Absent ou faux chez
-    /// un client plus ancien : il ignorera simplement le champ.
-    enregistrer: enregistrement != null,
+    /// Toujours faux depuis le 12/12/2026 : arrête les applications d'avant, qui
+    /// enregistraient sans annonce.
+    enregistrer: false,
+    /// À enregistrer APRÈS l'annonce (trame `call_recording`).
+    enregistrementAAnnoncer: enregistrement != null,
     enregistrementCompanyId: enregistrement?.idCompany ?? null,
     moteur: part.call.moteur === "sfu" ? "sfu" : "mesh",
   });

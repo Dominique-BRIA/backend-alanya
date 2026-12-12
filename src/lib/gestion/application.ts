@@ -34,6 +34,7 @@ const reglagesSchema = z
     lienPlayStore: z.union([z.string().trim().url().max(300).startsWith("https://"), z.literal(""), z.null()]),
     lienAppStore: z.union([z.string().trim().url().max(300).startsWith("https://"), z.literal(""), z.null()]),
     messageMiseAJour: z.union([z.string().trim().max(500), z.null()]),
+    comptesTest: z.array(z.string().trim().regex(/^\d{3,20}$/, "Un compte de test se désigne par son numéro Alanya, en chiffres")).max(10),
   })
   .partial()
   // Le FORMAT de chaque version minimale, selon sa plateforme (11/12/2026) :

@@ -10,9 +10,11 @@ import { melangerEnregistrement } from "@/lib/melange-enregistrement";
  * POST /api/call-recordings — dépose l'enregistrement d'une conversation
  * agent ↔ client.
  *
- * ⚠️ **NI CONSENTEMENT NI NOTIFICATION DE L'APPELANT** — décision explicite du
- * user (20/08/2026). Rien n'est annoncé au correspondant, ni pendant l'appel ni
- * après. Écrit ici pour que ce soit une décision tracée et non un oubli.
+ * 🔴 **SEUL UN APPEL ANNONCÉ S'ENREGISTRE** (décision du user, 12/12/2026, qui
+ * remplace celle du 20/08/2026). L'autre personne a vu la mention et entendu le
+ * message avant le premier octet ; le serveur en garde la preuve sur l'appel
+ * (`enregistrement_annonce_le`) et refuse tout dépôt qui n'en a pas — y compris
+ * celui d'une application d'avant, ou modifiée.
  *
  * DEUX MÉDIAS, PAS UN : le greffon WebRTC du mobile ne sait enregistrer qu'un
  * côté à la fois. Le mélange se fait plus tard, côté serveur — voir
@@ -38,6 +40,28 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
   });
   if (!autorise) {
     return fail("Enregistrement non autorisé pour cet agent", 403, "NOT_ALLOWED");
+  }
+
+  // Un réessai après échec réseau rend l'enregistrement déjà rangé, avant toute
+  // autre vérification : l'appel a pu être purgé entre-temps.
+  const deja = await prisma.callRecording.findFirst({
+    where: { cleEnvoi: data.cleEnvoi, agentId: userId },
+    select: { idRecording: true, createdAt: true, statut: true },
+  });
+  if (deja) return ok({ recording: deja });
+
+  const annonce = data.callId
+    ? await prisma.call.findFirst({
+        where: {
+          id: data.callId,
+          enregistrementAnnonceLe: { not: null },
+          participants: { some: { userId, joinedAt: { not: null } } },
+        },
+        select: { id: true },
+      })
+    : null;
+  if (!annonce) {
+    return fail("L'enregistrement de cet appel n'a pas été annoncé", 403, "ANNONCE_ABSENTE");
   }
 
   // Les deux médias doivent exister ET appartenir à l'agent. Sans ce contrôle,

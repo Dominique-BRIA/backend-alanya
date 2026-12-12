@@ -67,6 +67,13 @@ export interface ReglagesApplication {
   lienAppStore?: string | null;
   /** Le texte de l'écran de mise à jour ; vide : texte par défaut. */
   messageMiseAJour: string | null;
+  /**
+   * Les numéros Alanya des comptes de test (12/12/2026) : ceux que Google
+   * reçoit pour examiner l'application. Son équipe les ouvre sur plusieurs
+   * téléphones à la suite, parfois en même temps — la règle « un compte, un
+   * téléphone » ne s'applique donc pas à eux. Voir `lieOuVerifie`.
+   */
+  comptesTest?: string[];
 }
 
 export const REGLAGES_PAR_DEFAUT: ReglagesApplication = {
@@ -77,6 +84,7 @@ export const REGLAGES_PAR_DEFAUT: ReglagesApplication = {
   lienPlayStore: null,
   lienAppStore: null,
   messageMiseAJour: null,
+  comptesTest: [],
 };
 
 /** L'APK déposé depuis la console, servi par la page de téléchargement. */
@@ -122,6 +130,14 @@ export async function reglagesApplication(options: { frais?: boolean } = {}) {
 
 export function oublierReglagesApplication() {
   cache = null;
+}
+
+/** Ce compte fait-il partie des comptes de test de la console ? */
+export async function estCompteDeTest(userId: string): Promise<boolean> {
+  const numeros = (await reglagesApplication()).reglages.comptesTest ?? [];
+  if (numeros.length === 0) return false;
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { publicNumber: true } });
+  return u?.publicNumber != null && numeros.includes(String(u.publicNumber));
 }
 
 /* ══════════════ Décisions ══════════════ */

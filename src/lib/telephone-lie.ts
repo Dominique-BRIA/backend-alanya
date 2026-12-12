@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { estCompteDeTest } from "@/lib/version-client";
 import {
   PLATEFORMES_MOBILE,
   RAISON_REVOCATION,
@@ -64,7 +65,8 @@ export function estUnTelephone(
 export async function lieOuVerifie(userId: string, deviceId: string): Promise<boolean> {
   const lie = await telephoneLie(userId);
   if (lie === deviceId) return true;
-  if (lie !== null) return false;
+  // Les comptes de test de la console s'ouvrent sur plusieurs téléphones.
+  if (lie !== null) return estCompteDeTest(userId);
 
   const { count } = await prisma.user.updateMany({
     where: { id: userId, deviceId: null },

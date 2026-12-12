@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { estCompteDeTest } from "@/lib/version-client";
 import { supprimeJetonsPushDAppareils } from "@/lib/push";
 
 /**
@@ -140,6 +141,8 @@ export async function fermeLesAutresSessions(
    * ne se corrige pas.
    */
   if (typeDevice === null || typeDevice === undefined) return [];
+  // Un compte de test reste ouvert sur tous ses téléphones et navigateurs.
+  if (await estCompteDeTest(userId)) return [];
 
   const famille = familleDeAppareil(typeDevice);
   const typesDeLaFamille = famille === "mobile" ? TYPES_MOBILE : TYPES_POSTE;

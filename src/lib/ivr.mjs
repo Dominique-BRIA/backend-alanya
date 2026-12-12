@@ -817,11 +817,11 @@ export async function choisirAgentLibre(prisma, agentIds) {
  * agent est enregistré ? », sans se soucier de la touche : c'est la personne
  * qui est autorisée, pas le service.
  *
- * ⚠️ **DÉCISION DU USER (20/08/2026) : NI CONSENTEMENT, NI NOTIFICATION DE
- * L'APPELANT.** Le concern légal — enregistrer sans informer expose l'entreprise
- * qui exploite le centre — a été soulevé une fois et tranché par lui. Écrit ici
- * pour que ce soit une décision tracée et non un oubli : quiconque relit ce code
- * doit savoir que l'absence d'annonce est VOULUE.
+ * 🔴 **L'ENREGISTREMENT EST ANNONCÉ AUX DEUX PERSONNES** (décision du user du
+ * 12/12/2026, qui remplace celle du 20/08/2026 — « ni consentement, ni
+ * notification »). Cette fonction dit seulement si l'agent est AUTORISÉ :
+ * l'enregistrement ne commence qu'une fois l'annonce reçue par l'autre
+ * personne. Voir `handleCallRecording` dans `ws-server.mjs`.
  *
  * Rend `{ idCompany }` quand l'agent est autorisé, `null` sinon — l'entreprise
  * est nécessaire pour ranger l'enregistrement, et la relire ailleurs ferait une

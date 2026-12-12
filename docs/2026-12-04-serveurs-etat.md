@@ -293,3 +293,19 @@ for p in /u/00000000 /i/essai /g/essai; do
   printf "%-16s _next x%s\n" "$p" "$(curl -sk -H 'Host: alanyavox.com' "https://127.0.0.1$p" | grep -c '_next')"
 done
 ```
+
+## Le 12/12 — appels enregistrés annoncés, comptes de test
+
+- **Un appel ne s'enregistre plus sans être annoncé** aux deux personnes (message
+  vocal et mention à l'écran). `/accept` répond toujours `enregistrer: false` — les
+  applications d'avant cessent donc d'enregistrer dès la mise en service — et
+  `enregistrementAAnnoncer` pour les nouvelles. Trame `call_recording`
+  (`annonce`, `recu`, `fin`) dans `ws-server.mjs` : **le temps réel doit être
+  redémarré** avec ce lot.
+- La preuve est sur l'appel : `calls.enregistrement_annonce_le` (migration
+  `prisma/manual/2026-12_annonce_enregistrement.sql`). Sans elle,
+  `POST /api/call-recordings` répond 403 `ANNONCE_ABSENTE` ; les enregistrements
+  d'avant encore en attente sur un téléphone sont donc refusés et effacés.
+- **Comptes de test** (console, page Application) : numéros Alanya rangés dans
+  `application.reglages.comptesTest`, ouverts sur plusieurs téléphones à la fois.
+  Dix au plus ; vider le champ rétablit la règle pour les connexions suivantes.

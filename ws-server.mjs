@@ -92,6 +92,7 @@ import {
   urlBipEnregistrement,
   TOUCHE_PLAINTE_VOCALE,
   DUREE_PLAINTE_MAX_MS,
+  enregistrementPourAgent,
 } from "./src/lib/ivr.mjs";
 import {
   ajouterClientFileWS,
@@ -3859,6 +3860,102 @@ function refusDejaDiffuse(callId, userId) {
   return false;
 }
 
+/**
+ * L'ANNONCE DE L'ENREGISTREMENT (12/12/2026, demande du user) : « Cet appel est
+ * enregistré », par un message vocal et une mention à l'écran, chez les DEUX
+ * personnes, AVANT que l'enregistrement commence.
+ *
+ *  - `annonce` : l'agent demande l'annonce. Accepté seulement s'il est autorisé
+ *    à enregistrer. Relayé aux autres participants présents ;
+ *  - `recu`    : l'application d'un autre participant a affiché la mention et
+ *    joué le message. Quand TOUS les présents ont répondu, le serveur note
+ *    l'instant sur l'appel et prévient l'agent, qui peut commencer ;
+ *  - `fin`     : l'enregistrement s'arrête, la mention disparaît.
+ *
+ * ⚠️ TRAME À PART, PAS UN `call_state` : tout état autre que `joined`/`ringing`
+ * détache la socket de l'appel (`callIdActif`), et la signalisation suivante ne
+ * l'atteindrait plus.
+ *
+ * ⚠️ RIEN NE DÉSIGNE L'AGENT dans ce qui part vers l'appelant : il n'a affaire
+ * qu'au centre (voir `chargeCallStatePour`).
+ *
+ * Une application d'avant ce lot ne répond jamais `recu` : l'appel n'est alors
+ * pas enregistré. C'est voulu — sans annonce, pas d'enregistrement.
+ */
+const annoncesEnregistrement = new Map(); // callId → { agents: Set, recus: Set, le }
+const ANNONCE_MEMOIRE_MS = 12 * 60 * 60_000;
+
+function etatAnnonce(callId) {
+  let etat = annoncesEnregistrement.get(callId);
+  if (!etat) {
+    if (annoncesEnregistrement.size > 500) {
+      for (const [k, e] of annoncesEnregistrement) {
+        if (Date.now() - e.le > ANNONCE_MEMOIRE_MS) annoncesEnregistrement.delete(k);
+      }
+    }
+    etat = { agents: new Set(), recus: new Set(), le: Date.now() };
+    annoncesEnregistrement.set(callId, etat);
+  }
+  return etat;
+}
+
+async function presentsDansLAppel(callId) {
+  const parts = await prisma.callParticipant.findMany({
+    where: { callId, joinedAt: { not: null }, leftAt: null },
+    select: { userId: true },
+  });
+  return parts.map((p) => p.userId);
+}
+
+async function handleCallRecording(ws, msg) {
+  const { callId, action } = msg;
+  if (typeof callId !== "string" || !/^[0-9a-f-]{36}$/i.test(callId)) return;
+
+  if (action === "fin") {
+    await finAnnonceEnregistrement(callId, ws.userId);
+    return;
+  }
+  if (action !== "annonce" && action !== "recu") return;
+
+  const presents = await presentsDansLAppel(callId);
+  if (!presents.includes(ws.userId)) return;
+
+  if (action === "annonce") {
+    if (!(await enregistrementPourAgent(prisma, ws.userId))) return;
+    etatAnnonce(callId).agents.add(ws.userId);
+    for (const uid of presents) {
+      if (uid !== ws.userId) sendTo(uid, { type: "call_recording", callId, action: "annonce" });
+    }
+    return;
+  }
+
+  // Confirmation sans demande en cours : rien à confirmer.
+  const etat = annoncesEnregistrement.get(callId);
+  if (!etat) return;
+  etat.recus.add(ws.userId);
+  for (const agentId of etat.agents) {
+    const autres = presents.filter((uid) => uid !== agentId);
+    if (autres.length === 0 || !autres.every((uid) => etat.recus.has(uid))) continue;
+    // La preuve AVANT le feu vert : l'agent ne commence jamais un
+    // enregistrement que le dépôt refuserait.
+    await prisma.call.updateMany({
+      where: { id: callId, enregistrementAnnonceLe: null },
+      data: { enregistrementAnnonceLe: new Date() },
+    });
+    sendTo(agentId, { type: "call_recording", callId, action: "recu" });
+  }
+}
+
+/** Un agent cesse d'enregistrer ; la mention ne part que s'il n'en reste aucun. */
+async function finAnnonceEnregistrement(callId, userId) {
+  const etat = annoncesEnregistrement.get(callId);
+  if (!etat || !etat.agents.delete(userId) || etat.agents.size > 0) return;
+  annoncesEnregistrement.delete(callId);
+  for (const uid of await callParticipantIds(callId)) {
+    if (uid !== userId) sendTo(uid, { type: "call_recording", callId, action: "fin" });
+  }
+}
+
 async function handleCallState(ws, msg) {
   const { callId, state, userId: joinedUserId, displayName } = msg;
   if (!callId || !state) return;
@@ -3932,6 +4029,8 @@ async function handleCallState(ws, msg) {
    * l'appelant, lui, est toujours là. Seul le départ de L'APPELANT y met fin.
    */
   const finPourTous = ["ended", "rejected", "declined", "cancelled"].includes(state);
+  if (state === "ended") annoncesEnregistrement.delete(callId);
+  else if (state === "left") await finAnnonceEnregistrement(callId, ws.userId);
   if (finPourTous || (state === "left" && sessionIvr(callId)?.appelantId === ws.userId)) {
     // Lu AVANT `fermerSessionIvr`, qui retire la session du registre. Envoyé
     // uniquement si l'appel a réellement atteint un agent (idHist posé par
@@ -6061,6 +6160,7 @@ wss.on("connection", (ws, req) => {
       else if (msg.type === "call_ring") await handleCallRing(ws, msg);
       else if (msg.type === "call_signal") await handleCallSignal(ws, msg);
       else if (msg.type === "call_state") await handleCallState(ws, msg);
+      else if (msg.type === "call_recording") await handleCallRecording(ws, msg);
       else if (msg.type === "call_rejoin") await handleCallRejoin(ws, msg);
       else if (msg.type === "call_invite") await handleCallInvite(ws, msg);
       else if (msg.type === "ivr_dtmf") await handleIvrDtmf(ws, msg);

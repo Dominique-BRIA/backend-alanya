@@ -1754,6 +1754,11 @@ model Call {
   /// 'mesh' ou 'sfu', fixé à la création (07/11/2026). Nul = mesh.
   moteur           String?    @db.VarChar(8)
 
+  /// L'instant où TOUS les autres participants présents ont reçu l'annonce
+  /// « Cet appel est enregistré » (12/12/2026). Nul = jamais annoncé : aucun
+  /// enregistrement n'est alors accepté pour cet appel.
+  enregistrementAnnonceLe DateTime? @map("enregistrement_annonce_le") @db.Timestamptz
+
   /// Identité à MONTRER À L'APPELÉ, ajouté le 15/08/2026 pour le rappel « sous
   /// le nom du centre » (`/api/queue/callback`) : un agent rappelle un client
   /// abandonné, mais le client doit voir le centre, pas l'agent. `initiatorId`
