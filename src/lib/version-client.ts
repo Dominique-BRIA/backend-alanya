@@ -175,7 +175,7 @@ export interface MiseAJour {
 
 /** La page publique de téléchargement (client web, route `/telecharger`). */
 export function lienPageTelechargement(): string {
-  return `${env.publicBaseUrl.replace(/\/+$/, "")}/telecharger`;
+  return `${env.webBaseUrl}/telecharger`;
 }
 
 export function etatMiseAJour(

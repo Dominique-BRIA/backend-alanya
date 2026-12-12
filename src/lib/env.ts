@@ -26,6 +26,25 @@ export const env = {
   /// Sans barre finale : les chemins qu'on lui accole commencent par « / ».
   publicBaseUrl: optional("PUBLIC_BASE_URL", "https://alanyavox.com").replace(/\/+$/, ""),
 
+  /// Origine publique de l'APPLICATION WEB — et non du serveur.
+  ///
+  /// 🔴 ELLES ONT DIVERGÉ LE 12/12/2026. Jusque-là un seul domaine servait les
+  /// deux, et `publicBaseUrl` suffisait pour tout. Depuis, l'API répond sur
+  /// `api.alanya.cloud` et le site sur `web.alanya.cloud` : une adresse bâtie
+  /// avec l'origine du serveur pour désigner une page du SITE donne un 404.
+  ///
+  /// Le cas qui l'a révélé : `lienPageTelechargement()`. La page `/telecharger`
+  /// appartient au client web, et son lien s'affiche dans la fenêtre de mise à
+  /// jour obligatoire — il aurait mené nulle part, sans erreur visible ailleurs
+  /// que chez l'utilisateur bloqué.
+  ///
+  /// Repli sur `publicBaseUrl` : une installation où les deux coïncident encore
+  /// (développement, ancien serveur) continue de fonctionner sans rien déclarer.
+  webBaseUrl: optional(
+    "WEB_BASE_URL",
+    optional("PUBLIC_BASE_URL", "https://alanyavox.com"),
+  ).replace(/\/+$/, ""),
+
   jwt: {
     accessSecret: () => required("JWT_ACCESS_SECRET"),
     refreshSecret: () => required("JWT_REFRESH_SECRET"),
