@@ -18,6 +18,9 @@ interface ContactWithUser {
     avatarUrl: string | null;
     statusMsg: string | null;
     nomVerrouille: boolean;
+    isOnline: number;
+    lastSeen: Date | null;
+    lastSeenVisibility: number;
   };
 }
 
@@ -55,6 +58,23 @@ export const GET = withAuth(async (_req: NextRequest, userId: string) => {
         pseudo: nomAffichage(c.contact),
         avatarUrl: avatarPublicUrl(c.contact.avatarUrl ?? null),
         statusMsg: c.contact.statusMsg ?? null,
+        /*
+         * LA PRÉSENCE DU CONTACT (13/12/2026). Ajout FACULTATIF : les clients
+         * qui l'ignorent continuent de n'afficher aucune pastille.
+         *
+         * Elle manquait, et le web avait donc `online: false` écrit en dur dans
+         * son service de contacts : le point vert de l'écran Contacts et celui
+         * de « Nouvelle discussion » étaient du CODE MORT, jamais affiché même
+         * pour quelqu'un de réellement connecté.
+         *
+         * Même règle de confidentialité que les conversations : `lastSeen`
+         * à 0 → on n'annonce rien, et ce n'est pas au client d'y veiller.
+         */
+        isOnline: c.contact.lastSeenVisibility === 0 ? 0 : c.contact.isOnline,
+        lastSeen:
+          c.contact.lastSeenVisibility === 0
+            ? null
+            : (c.contact.lastSeen?.toISOString() ?? null),
       },
     })),
   });

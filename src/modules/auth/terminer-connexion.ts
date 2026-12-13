@@ -58,10 +58,32 @@ export async function terminerConnexion(
     }
   }
 
-  // F5 : marque l'utilisateur en ligne
+  /*
+   * 🔴 LA CONNEXION REST NE MARQUE PLUS « EN LIGNE » (13/12/2026).
+   *
+   * Elle posait `isOnline: 1`, et presque RIEN ne pouvait l'effacer : seuls le
+   * bouton « Se déconnecter » — que personne n'utilise, on ferme l'application —
+   * et la fermeture de la socket temps réel remettent 0. Toute connexion qui
+   * n'ouvrait jamais de WebSocket laissait donc un FANTÔME PERMANENT : un compte
+   * annoncé vert à tout son répertoire, pour toujours. Trois façons d'en
+   * fabriquer un, toutes vues en production : un script ou un appel direct à
+   * l'API ; une connexion suivie d'une fermeture immédiate ; et surtout la
+   * course où, sur un réseau lent, cette écriture-ci arrive APRÈS que la socket
+   * se soit fermée — le `1` est alors le dernier mot.
+   *
+   * Symptôme rapporté le 13/12/2026 : des comptes inactifs depuis des mois
+   * affichés « en ligne » à chaque ouverture, sur le web comme sur le mobile.
+   *
+   * Le serveur temps réel est désormais la SEULE autorité sur `isOnline`, parce
+   * qu'il est le seul à savoir aussi l'effacer : battement de cœur toutes les
+   * 10 s, socket morte terminée, et remise à zéro générale à son démarrage.
+   *
+   * `lastSeen` reste posé ici : se connecter EST une dernière activité, et
+   * aucun fantôme n'en naît — une date ne prétend pas que quelqu'un est là.
+   */
   await prisma.user.update({
     where: { id: user.id },
-    data: { isOnline: 1, lastSeen: new Date() },
+    data: { lastSeen: new Date() },
   });
 
   // Journal des connexions : trace horodatee, jamais bloquante.
@@ -109,7 +131,10 @@ export async function terminerConnexion(
       publicNumber: user.publicNumber,
       pseudo: nomAffichage(user),
       avatarUrl: avatarPublicUrl(user.avatarUrl ?? null),
-      isOnline: 1,
+      // Pas encore en ligne : la socket temps réel n'est pas ouverte. Annoncer
+      // 1 ici serait le même mensonge qu'en base (voir plus haut). Aucun client
+      // ne lit ce champ ; il est tenu juste par honnêteté.
+      isOnline: 0,
     },
     ...tokens,
   });

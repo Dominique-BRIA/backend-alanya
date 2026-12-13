@@ -349,15 +349,37 @@ async function sendPresenceSnapshot(userId, ws) {
     // Confidentialité : n'inclut que les pairs qui n'ont pas masqué leur présence.
     const visible = await prisma.user.findMany({
       where: { id: { in: peers }, lastSeenVisibility: { not: 0 } },
-      select: { id: true },
+      select: { id: true, lastSeen: true },
     });
-    const visibleIds = new Set(visible.map((u) => u.id));
-    for (const uid of peers) {
-      if (visibleIds.has(uid) && isUserOnline(uid)) {
-        ws.send(
-          JSON.stringify({ type: "presence", userId: uid, isOnline: 1, lastSeen: null }),
-        );
-      }
+    /*
+     * 🔴 L'INSTANTANÉ DIT AUSSI QUI EST PARTI (13/12/2026).
+     *
+     * Il n'envoyait que les `isOnline: 1`. Un client qui se reconnaît après une
+     * coupure gardait donc ses pastilles vertes périmées INDÉFINIMENT : plus
+     * aucune trame ne venait jamais les contredire, puisque la déconnexion du
+     * pair avait été diffusée pendant que sa socket à lui était tombée. Un
+     * événement temps réel n'est jamais rejoué — la reconnexion est le seul
+     * moment où l'on peut refermer ce trou, et seul le serveur sait avec quoi.
+     *
+     * C'est pourquoi on envoie maintenant l'état de CHAQUE pair visible, les
+     * absents compris, avec leur `lastSeen`. Les deux clients vident leur cache
+     * de présence à la reconnexion et se laissent redire la vérité : ce que
+     * cette boucle leur donne.
+     *
+     * Le coût est borné par le nombre de conversations, pas par la population.
+     */
+    for (const u of visible) {
+      const enLigne = isUserOnline(u.id);
+      ws.send(
+        JSON.stringify({
+          type: "presence",
+          userId: u.id,
+          isOnline: enLigne ? 1 : 0,
+          // Inutile quand la personne est là, et c'est ce qui permet au client
+          // d'ecrire « vu il y a 20 min » plutot que rien du tout.
+          lastSeen: enLigne ? null : (u.lastSeen ? u.lastSeen.toISOString() : null),
+        }),
+      );
     }
   } catch (e) {
     console.error("[ws] snapshot présence:", e);
