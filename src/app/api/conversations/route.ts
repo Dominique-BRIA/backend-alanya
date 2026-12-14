@@ -107,6 +107,8 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
    * Un verrou ne se perime plus : il survit a la deconnexion et n'est retire
    * que par son detenteur. Il n'y a donc plus rien a ecarter a la lecture.
    */
+  // Ce compte peut-il réserver ? Seulement s'il est rattaché à une entreprise.
+  const reservable = (await prisma.user.findUnique({ where: { id: userId }, select: { idCompany: true } }))?.idCompany != null;
   const verrous = await prisma.conversationLock.findMany({
     where: { userId },
     select: { convId: true, appareilId: true, detenteur: true, expiresAt: true },
@@ -326,6 +328,7 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
       // n'est pas perime. Il ne gouverne que l'ecriture : la conversation reste
       // lisible, et les messages continuent d'arriver.
       lock: verrousParConv.get(conv.id) ?? null,
+      reservable,
       // Même définition que celle qui a servi au tri : sinon la liste serait
       // ordonnée sur une date et en afficherait une autre.
       updatedAt: dateActivite(p),

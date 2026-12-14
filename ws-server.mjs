@@ -1077,6 +1077,18 @@ async function handleConversationLock(ws, msg) {
     return;
   }
 
+  /*
+   * 🔴 RÉSERVER EST RÉSERVÉ AUX COMPTES D'ENTREPRISE (14/12/2026). Rendre la
+   * main reste permis à tous, plus haut : une réservation d'avant cette règle
+   * doit pouvoir être levée par son détenteur.
+   */
+  const compte = await prisma.user.findUnique({ where: { id: ws.userId }, select: { idCompany: true } });
+  if (compte?.idCompany == null) {
+    const actuel = await prisma.conversationLock.findUnique({ where: cle });
+    ws.send(JSON.stringify(serialiseVerrou(convId, actuel)));
+    return;
+  }
+
   const idAppareil = Number(appareilId ?? ws.appareilId ?? 0);
   if (!Number.isFinite(idAppareil) || idAppareil <= 0) return;
   // On retient l'appareil sur la socket : c'est ce qui permet de rendre la main
@@ -4338,6 +4350,12 @@ async function handleForwardMessage(ws, msg) {
   const results = [];
   for (const targetConvId of targetConvIds) {
     if (!(await isParticipant(targetConvId, ws.userId))) continue;
+    // Réservée par un autre appareil de ce compte : pas de transfert vers elle
+    // (même règle que l'envoi, et que la route HTTP, 14/12/2026).
+    if (ws.appareilId != null) {
+      const detenteur = await detenteurDuVerrou(targetConvId, ws.userId);
+      if (detenteur !== null && detenteur !== ws.appareilId) continue;
+    }
 
     const motif = refusTransfert({
       sourceChiffree: chiffree.get(original.convId) === true,

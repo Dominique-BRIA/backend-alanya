@@ -5,6 +5,7 @@ import { withAuth } from "@/lib/auth-context";
 import { sendMessageSchema } from "@/lib/validation";
 import { MEDIA_ORDONNE } from "@/lib/media-ordre";
 import { assertParticipant } from "@/modules/messaging/access";
+import { refuserSiReserveeAilleurs } from "@/lib/verrou-conversation";
 import { creerMessage, serialiserMessage } from "@/modules/messaging/envoi";
 import { etatVueUnique } from "@/modules/messaging/vue-unique";
 import {
@@ -337,6 +338,8 @@ async function messageDejaEcrit(messageId: string) {
 export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
   const { id: convId } = await ctx.params;
   await assertParticipant(convId, userId);
+  // Réservée par un autre appareil de ce compte : on lit, on n'écrit pas.
+  await refuserSiReserveeAilleurs(req, userId, [convId]);
 
   const brut = await req.json();
   const body = sendMessageSchema.parse(brut);

@@ -309,3 +309,15 @@ done
 - **Comptes de test** (console, page Application) : numéros Alanya rangés dans
   `application.reglages.comptesTest`, ouverts sur plusieurs téléphones à la fois.
   Dix au plus ; vider le champ rétablit la règle pour les connexions suivantes.
+
+## Le 14/12 — réserver une conversation : entreprises seulement
+
+- La « prise de main » (`conversation_lock`) n'est plus permise qu'aux comptes rattachés à
+  une entreprise (`users.idcompany`). Rendre la main reste permis à tous. Migration
+  `prisma/manual/2026-12_reservations_entreprises.sql` : lève les réservations des comptes
+  sans entreprise (20 sur 23 en production le 13/12).
+- L'envoi HTTP (`POST …/messages`, `…/forward`) refuse désormais d'écrire dans une
+  conversation réservée par un autre appareil (423 `CONVERSATION_RESERVEE`) : le téléphone
+  passe par là, et le contrôle n'existait que dans le temps réel. L'appareil est lu par la
+  session (`sid`), jamais par ce que dit le client. **Le temps réel doit être redémarré.**
+- `GET /api/conversations/:id/verrou` (pour le téléphone) et `reservable` dans la liste.

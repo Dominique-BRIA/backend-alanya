@@ -5,6 +5,7 @@ import { ok, fail, handleError } from "@/lib/http";
 import { z } from "zod";
 import { withAuth } from "@/lib/auth-context";
 import { assertParticipant } from "@/modules/messaging/access";
+import { refuserSiReserveeAilleurs } from "@/lib/verrou-conversation";
 import { apercuMessage, codeTypeDernierMessage } from "@/lib/message-payload.mjs";
 import { MEDIA_ORDONNE } from "@/lib/media-ordre";
 import { refusTransfert } from "@/lib/e2ee-clair.mjs";
@@ -26,6 +27,8 @@ export const POST = withAuth(
 
       const body = forwardSchema.parse(await req.json());
       const { messageId, targetConvIds } = body;
+      // Pas de transfert vers une conversation réservée par un autre appareil.
+      await refuserSiReserveeAilleurs(req, userId, targetConvIds);
 
       // Récupère le message source (avec ses médias).
       const original = await prisma.message.findUnique({
