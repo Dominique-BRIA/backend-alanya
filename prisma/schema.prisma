@@ -292,6 +292,7 @@ model User {
   pushDevices      PushDevice[]
   appareilsVersions AppareilVersion[]
   fenetresVues     FenetreAppVue[]
+  publicitesVues   PubliciteVue[]
   messageHides     MessageHide[]
   messageReactions MessageReaction[]
   messageStars     MessageStar[]
@@ -4261,4 +4262,85 @@ model LogoSite {
   majLe   DateTime  @default(now()) @map("maj_le") @db.Timestamptz
 
   @@map("logos_site")
+}
+
+/// UNE PUBLICITÉ DU PANNEAU D'INFORMATIONS (18/12/2026, demande du user).
+///
+/// Quand on ouvre une conversation sur le web, le panneau de droite montre
+/// d'abord une publicité — image ou vidéo — qui occupe les deux tiers de sa
+/// hauteur ; les informations de la conversation restent dessous, accessibles
+/// en faisant défiler. Au bout de `dureeSecondes`, l'encart disparaît et les
+/// informations reprennent toute la place.
+///
+/// 🔁 CALQUÉ SUR `FenetreApp` : mêmes critères de ciblage, mêmes dates, même
+/// interrupteur, même table de vues. Ce n'est pas de la paresse — c'est pour
+/// que la console n'ait pas deux mécaniques différentes à expliquer, et que
+/// `diffusions.ts` serve les deux.
+///
+/// ⚠️ `mediaUrl` EST UN CHEMIN RELATIF, jamais une adresse complète — même
+/// convention que `users.avatar_url`. L'adresse publique est fabriquée à la
+/// lecture par `publicUrl()`, qui la préfixe du seau ouvert.
+///
+/// Ce n'est pas un détail de style : la politique de contenu du web n'autorise
+/// que nos hôtes et `api.alanya.cloud`. Un média rangé ailleurs ne s'afficherait
+/// pas, et SANS ERREUR VISIBLE — juste un cadre vide. Ranger un chemin relatif
+/// rend la faute impossible, au lieu de compter sur une validation que la
+/// prochaine console oubliera. Vaut pour alanyaCenter comme pour nous.
+model Publicite {
+  id            BigInt         @id @default(autoincrement())
+  /// Le nom pour la console. Jamais montré à l'utilisateur.
+  nom           String         @db.VarChar(120)
+  /// `image` | `video`
+  type          String         @db.VarChar(10)
+  /// Chemin RELATIF dans le seau ouvert (voir l'avertissement ci-dessus).
+  mediaUrl      String         @map("media_url") @db.VarChar(1000)
+  /// Pour une vidéo : l'image montrée avant qu'elle ne démarre. Relatif aussi.
+  afficheUrl    String?        @map("affiche_url") @db.VarChar(1000)
+  /// Le texte sous le média. Facultatif.
+  legende       String?        @db.VarChar(300)
+  /// Où mène un clic. Nul = l'encart n'est pas cliquable.
+  lien          String?        @db.VarChar(1000)
+  /// Combien de secondes l'encart reste. 0 = tant que la conversation est
+  /// ouverte, ce que le user a demandé pour les annonceurs qui le paient.
+  dureeSecondes Int            @default(60) @map("duree_secondes")
+  /// `par_session` | `chaque_ouverture` — choisi publicité par publicité
+  /// (décision du user du 18/12/2026) : c'est l'annonceur qui paie qui tranche
+  /// entre être vu une fois et être vu à chaque conversation.
+  frequence     String         @default("par_session") @db.VarChar(20)
+  /// Les mêmes critères que les annonces (`diffusions.ts`).
+  criteres      Json?          @db.JsonB
+  /// Vide : toutes les plateformes.
+  plateformes   String[]       @default([])
+  debut         DateTime?      @db.Timestamptz
+  fin           DateTime?      @db.Timestamptz
+  /// Le plus grand passe en premier, à égalité le plus récent.
+  priorite      Int            @default(0)
+  active        Boolean        @default(true)
+  /// L'annonceur, pour s'y retrouver à la facturation. Texte libre : la
+  /// facturation a ses propres tables chez alanyaCenter, on n'y touche pas.
+  annonceur     String?        @db.VarChar(160)
+  creePar       String?        @map("cree_par") @db.VarChar(64)
+  creeLe        DateTime       @default(now()) @map("cree_le") @db.Timestamptz
+  majLe         DateTime       @default(now()) @map("maj_le") @db.Timestamptz
+  vues          PubliciteVue[]
+
+  @@index([active, debut, fin], map: "idx_publicites_actives")
+  @@map("publicites")
+}
+
+/// CE QUE L'ANNONCEUR ACHÈTE : combien de personnes l'ont vue, et combien ont
+/// cliqué. Une ligne par personne et par publicité ; `nombre` monte à chaque
+/// affichage. Sert aussi à tenir la fréquence `par_session`.
+model PubliciteVue {
+  publiciteId BigInt    @map("publicite_id")
+  userId      String    @map("alanyaID") @db.Uuid
+  /// Le DERNIER affichage. C'est lui que lit la règle `par_session`.
+  vueLe       DateTime  @default(now()) @map("vue_le") @db.Timestamptz
+  nombre      Int       @default(1)
+  clics       Int       @default(0)
+  publicite   Publicite @relation(fields: [publiciteId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([publiciteId, userId])
+  @@map("publicites_vues")
 }
