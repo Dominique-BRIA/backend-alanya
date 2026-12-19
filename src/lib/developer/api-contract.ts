@@ -55,6 +55,8 @@ export const CODE = {
    * l'existence d'un identifiant qui ne vous regarde pas.
    */
   MEDIA_INTERDIT: "MEDIA_FORBIDDEN",
+  /** Fichier inconnu, ou qui n'appartient pas aux conversations de l'enseigne. **HTTP 404.** */
+  MEDIA_INTROUVABLE: "MEDIA_NOT_FOUND",
   /**
    * Le message est refusé pour une autre raison qu'un blocage (compte
    * officiel, conversation réservée…). **HTTP 409.** Le motif interne est dans
@@ -65,6 +67,14 @@ export const CODE = {
   MEDIA_TYPE_REFUSE: "MEDIA_TYPE_REJECTED",
   /** Fichier au-delà du plafond de taille. **HTTP 413.** */
   MEDIA_TROP_VOLUMINEUX: "MEDIA_TOO_LARGE",
+
+  // — État de l'enseigne (19/12/2026) — **HTTP 403** —
+  /** Enseigne pas encore validée : elle n'écrit qu'au numéro de son propriétaire. */
+  ENSEIGNE_EN_ATTENTE: "BUSINESS_PENDING_APPROVAL",
+  /** Enseigne refusée par l'équipe : aucun envoi. Le motif est dans le message. */
+  ENSEIGNE_REFUSEE: "BUSINESS_REJECTED",
+  /** Enseigne suspendue : aucun envoi jusqu'à sa réactivation. */
+  ENSEIGNE_SUSPENDUE: "BUSINESS_SUSPENDED",
 
   // — Débit —
   /**

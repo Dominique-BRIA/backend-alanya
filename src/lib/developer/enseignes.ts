@@ -93,6 +93,9 @@ export async function confirmationRequise(userId: string): Promise<boolean> {
 export const SELECTION_ENSEIGNE = {
   id: true,
   nom: true,
+  statut: true,
+  motif: true,
+  decideLe: true,
   createdAt: true,
   user: { select: { publicNumber: true } },
   _count: { select: { apiKeys: { where: { isActive: true } } } },
@@ -101,6 +104,9 @@ export const SELECTION_ENSEIGNE = {
 export function presenterEnseigne(e: {
   id: string;
   nom: string | null;
+  statut: string;
+  motif: string | null;
+  decideLe: Date | null;
   createdAt: Date;
   user: { publicNumber: string };
   _count: { apiKeys: number };
@@ -111,7 +117,29 @@ export function presenterEnseigne(e: {
     numero: e.user.publicNumber,
     clesActives: e._count.apiKeys,
     creeLe: e.createdAt.toISOString(),
+    /** en_attente | active | refusee | suspendue (19/12/2026). */
+    statut: e.statut,
+    /** Le motif d'un refus ou d'une suspension, montré au propriétaire. */
+    motif: e.statut === "refusee" || e.statut === "suspendue" ? e.motif : null,
+    decideLe: e.decideLe?.toISOString() ?? null,
   };
+}
+
+/**
+ * Le propriétaire redemande la validation d'une enseigne refusée (19/12/2026) :
+ * elle repasse EN ATTENTE et réapparaît en tête de la file de la console. Rien
+ * à annoncer (`notifieLe` posé) : c'est lui qui vient d'agir.
+ */
+export async function redemanderValidation(proprietaireId: string, enseigneId: string) {
+  const enseigne = await enseigneDuProprietaire(proprietaireId, enseigneId);
+  const n = await prisma.developerAccount.updateMany({
+    where: { id: enseigne.id, statut: "refusee" },
+    data: { statut: "en_attente", motif: null, notifieLe: new Date() },
+  });
+  if (n.count === 0) {
+    throw new HttpError(409, "Seule une enseigne refusée peut redemander sa validation.", "PAS_REFUSEE");
+  }
+  return prisma.developerAccount.findUniqueOrThrow({ where: { id: enseigne.id }, select: SELECTION_ENSEIGNE });
 }
 
 /**

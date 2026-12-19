@@ -2944,6 +2944,18 @@ model DeveloperAccount {
   proprietaire  User     @relation("EnseignesPossedees", fields: [proprietaireId], references: [id], onDelete: Cascade)
   /// Le nom de l'enseigne (colonne d'origine `company_name`).
   nom           String?  @map("company_name") @db.VarChar(100)
+  /// La validation (19/12/2026) : en_attente | active | refusee | suspendue.
+  /// En attente, l'enseigne n'écrit qu'à son propriétaire. Décidée par la
+  /// console ou par le superroot de la plateforme partenaires (même base).
+  /// Voir prisma/manual/2026-12_enseignes_validation.sql.
+  statut        String    @default("en_attente") @db.VarChar(12)
+  motif         String?   @db.VarChar(500)
+  decideLe      DateTime? @map("decide_le") @db.Timestamptz
+  decidePar     String?   @map("decide_par") @db.VarChar(120)
+  /// console | partenaires
+  decideDepuis  String?   @map("decide_depuis") @db.VarChar(12)
+  /// NUL après une décision = le compte officiel doit encore prévenir.
+  notifieLe     DateTime? @map("notifie_le") @db.Timestamptz
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -2953,6 +2965,7 @@ model DeveloperAccount {
   verifications Verification[]
 
   @@index([proprietaireId], map: "developer_accounts_proprietaire_idx")
+  @@index([statut, createdAt], map: "developer_accounts_statut_idx")
   @@map("developer_accounts")
 }
 

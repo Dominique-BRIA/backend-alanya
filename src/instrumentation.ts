@@ -67,7 +67,15 @@ export async function register() {
    */
   const { traiterDiffusionsDues } = await import("@/lib/gestion/diffusions");
   const { poursuivreRattrapage } = await import("@/lib/gestion/bienvenue");
+  const { annoncerDecisionsEnseignes } = await import("@/lib/developer/decision-enseigne");
   setInterval(() => {
+    // Les décisions sur les enseignes (console OU plateforme partenaires) :
+    // le compte officiel prévient le propriétaire (19/12/2026).
+    annoncerDecisionsEnseignes()
+      .then((n) => {
+        if (n > 0) console.log(`[enseignes] annonces envoyées : ${n}`);
+      })
+      .catch((e) => console.error("[enseignes] annonces :", e));
     traiterDiffusionsDues()
       .then((n) => {
         if (n > 0) console.log(`[diffusion] traitées : ${n}`);

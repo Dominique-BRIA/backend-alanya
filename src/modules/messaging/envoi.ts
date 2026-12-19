@@ -9,6 +9,7 @@ import { refusAnnonce } from "@/lib/groupe-droits.mjs";
 import { ecritureVersOfficiel } from "@/lib/compte-officiel.mjs";
 import type { ChargeGroupe } from "@/lib/e2ee-groupe-charge";
 import { etatArrivees } from "@/lib/e2ee-v2";
+import { notifierMessageEntrant } from "@/lib/developer/webhook-entrant.mjs";
 
 /* Une mémoire de 5 s par groupe et par version : l'état se recalcule au plus
    une fois par rafale de messages, et une nouvelle version change la clé. */
@@ -583,6 +584,9 @@ export async function creerMessage(params: {
     where: { convId, userId: { not: expediteurId }, ...MEMBRE_ACTIF },
     data: { unreadCount: { increment: 1 } },
   });
+
+  // Une enseigne destinataire reçoit le message sur son webhook (19/12/2026).
+  void notifierMessageEntrant(prisma, message.id);
 
   return { ok: true, message };
 }

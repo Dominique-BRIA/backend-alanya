@@ -71,6 +71,7 @@ import {
   codeTypeDernierMessage,
 } from "./src/lib/message-payload.mjs";
 import { stickerPourEnvoi } from "./src/lib/sticker-message.mjs";
+import { notifierMessageEntrant } from "./src/lib/developer/webhook-entrant.mjs";
 import { rafraichirApercuApresEdition } from "./src/lib/apercu-conversation.mjs";
 import { refusMediaEnClair, refusModification, refusTransfert } from "./src/lib/e2ee-clair.mjs";
 import { refusDelaiModification, refusDelaiSuppression } from "./src/lib/delais-message.mjs";
@@ -1635,6 +1636,9 @@ async function handleSend(ws, msg) {
 
   // Le message existe : le rejeu qui arriverait maintenant recevra son identifiant.
   await confirmerEnvoi(ws.userId, cleIdempotence, created.id);
+
+  // Une enseigne destinataire reçoit le message sur son webhook (19/12/2026).
+  void notifierMessageEntrant(prisma, created.id);
 
   // F10 + F11 : met à jour le dernier message dénormalisé + incrémente unreadCount
   await prisma.conversation.update({
@@ -4426,6 +4430,7 @@ async function handleForwardMessage(ws, msg) {
       sendTo(uid, { type: "message", message: serialized });
     }
 
+    void notifierMessageEntrant(prisma, created.id);
     results.push({ convId: targetConvId, messageId: created.id });
   }
 

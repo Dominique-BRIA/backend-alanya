@@ -5,6 +5,7 @@ import { ok, fail, handleError } from '@/lib/http';
 import type { CleAuthentifiee } from '@/lib/developer/authentifier';
 import { CODE, PRODUIT, erreurValidation, statutPublic } from '@/lib/developer/api-contract';
 import { notifierStatutMessage } from '@/lib/developer/webhook';
+import { refusEnvoiEnseigne } from '@/lib/developer/etat-enseigne';
 import { findOrCreateDirectConversation } from '@/modules/messaging/access';
 import { creerMessage, type TypeMessage } from '@/modules/messaging/envoi';
 import { chargeValide, LONGUEUR_MAX_CONTENU } from '@/lib/message-payload.mjs';
@@ -260,6 +261,11 @@ export async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<R
       CODE.REQUETE_INVALIDE,
     );
   }
+
+  // L'état de l'enseigne (19/12/2026) : en attente, elle n'écrit qu'à son
+  // propriétaire ; refusée ou suspendue, à personne.
+  const refusEtat = await refusEnvoiEnseigne(cle.developerId, { userId: destinataire.id });
+  if (refusEtat) return refusEtat;
 
   /*
    * ⚠️ `findOrCreateDirectConversation` et non un filtre réécrit ici.

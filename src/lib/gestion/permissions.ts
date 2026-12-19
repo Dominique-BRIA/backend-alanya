@@ -58,6 +58,9 @@ const PERMISSIONS_ADMIN = [
   // Dossiers d'identité
   "verifications.read",
   "verifications.decide",
+  // Enseignes de l'API développeur : valider, refuser, suspendre (19/12/2026)
+  "enseignes.read",
+  "enseignes.decide",
   // Stickers
   "stickers.read",
   "stickers.write",

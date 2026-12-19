@@ -10,6 +10,7 @@ import { apercuMessage, codeTypeDernierMessage } from "@/lib/message-payload.mjs
 import { MEDIA_ORDONNE } from "@/lib/media-ordre";
 import { refusTransfert } from "@/lib/e2ee-clair.mjs";
 import { ecritureVersOfficiel, MESSAGE_REFUS_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { notifierMessageEntrant } from "@/lib/developer/webhook-entrant.mjs";
 
 const forwardSchema = z.object({
   messageId: z.string().uuid(),
@@ -157,6 +158,7 @@ export const POST = withAuth(
           data: { unreadCount: { increment: 1 } },
         });
 
+        void notifierMessageEntrant(prisma, created.id);
         results.push({ convId: targetConvId, messageId: created.id });
       }
 

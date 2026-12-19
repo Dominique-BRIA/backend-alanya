@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { refusEnvoiEnseigne } from "@/lib/developer/etat-enseigne";
 import { ok, fail } from "@/lib/http";
 import type { CleAuthentifiee } from "@/lib/developer/authentifier";
 import { CODE, PRODUIT, STATUT_TROP_DE_REQUETES } from "@/lib/developer/api-contract";
@@ -61,6 +62,11 @@ export async function emettre(req: NextRequest, cle: CleAuthentifiee): Promise<R
       CODE.REQUETE_INVALIDE,
     );
   }
+
+  // L'état de l'enseigne (19/12/2026) : en attente, un code ne part que vers
+  // son propriétaire (numéro, mobile ou adresse) ; refusée ou suspendue, nulle part.
+  const refusEtat = await refusEnvoiEnseigne(cle.developerId, { destination });
+  if (refusEtat) return refusEtat;
 
   /*
    * L'IP est seulement ENREGISTRÉE, pour les journaux. Elle ne sert plus de

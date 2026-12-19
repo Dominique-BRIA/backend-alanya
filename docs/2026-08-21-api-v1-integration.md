@@ -6,7 +6,8 @@ Version du 19 décembre 2026. Elle remplace toutes les versions précédentes.
 
 **Pour qui :** l'équipe dont le serveur doit communiquer avec Alanya Work.
 **Ce que l'API permet :** envoyer des messages et des fichiers aux utilisateurs
-d'Alanya, et leur envoyer des codes de vérification.
+d'Alanya, leur envoyer des codes de vérification, et **recevoir sur votre
+webhook les messages qu'ils envoient à votre enseigne** (§8.2).
 
 Toutes les routes décrites ici ont été essayées le 19/12/2026, avec leurs cas
 d'erreur.
@@ -26,6 +27,14 @@ d'erreur.
    de votre serveur (par exemple une variable `ALANYA_API_KEY`). Nous n'en
    gardons que l'empreinte : une clé perdue se remplace, elle ne se relit pas.
 4. Appeler l'API depuis **votre serveur**.
+
+**Une nouvelle enseigne doit être validée** par l'équipe Alanya (console) ou
+par le superroot de la plateforme partenaires. En attendant, elle **n'écrit
+qu'au numéro de son propriétaire** : vos essais marchent, les autres envois
+répondent `403 BUSINESS_PENDING_APPROVAL`. Le propriétaire est prévenu par un
+message officiel d'Alanya dès la décision ; un refus ou une suspension donne
+son motif. Après un refus, on peut corriger et redemander la validation depuis
+l'espace développeur.
 
 🔴 **Jamais de clé dans une page web ou une application mobile.** Une clé
 visible dans un navigateur est une clé publiée : n'importe qui pourrait écrire
@@ -75,7 +84,11 @@ programme et ne change pas. **Testez toujours `code`, jamais `message`.**
 | `RECIPIENT_NOT_FOUND` | 404 | Aucun compte Alanya ne porte ce numéro | Non |
 | `RECIPIENT_BLOCKED` | 403 | L'enseigne et le destinataire sont bloqués entre eux | Non |
 | `MESSAGE_REFUSED` | 409 | Message refusé pour une autre raison, donnée dans `message` | Non |
-| `MEDIA_FORBIDDEN` | 403 | Fichier inconnu, ou téléversé par une autre clé | Non |
+| `MEDIA_FORBIDDEN` | 403 | Fichier inconnu ou téléversé par une autre clé ; au téléchargement, fichier chiffré ou à vue unique | Non |
+| `MEDIA_NOT_FOUND` | 404 | Au téléchargement : fichier inconnu ou hors des conversations de l'enseigne | Non |
+| `BUSINESS_PENDING_APPROVAL` | 403 | Enseigne pas encore validée : elle n'écrit qu'au numéro de son propriétaire | Après validation |
+| `BUSINESS_REJECTED` | 403 | Enseigne refusée ; le motif est dans `message` | Non |
+| `BUSINESS_SUSPENDED` | 403 | Enseigne suspendue ; le motif est dans `message` | Non |
 | `MEDIA_TYPE_REJECTED` | 415 | Type de fichier non accepté | Non |
 | `MEDIA_TOO_LARGE` | 413 | Fichier trop gros | Non |
 | `RATE_LIMITED` | **429** | Trop de requêtes | **Oui, après `Retry-After` secondes** |
@@ -98,6 +111,7 @@ Un `422 VALIDATION` détaille le champ en cause :
 | `verifications/check` | 30 |
 | `media` | 30 |
 | `verifications` | 20 |
+| `media/{id}` (téléchargement) | 120 |
 
 En plus : **120 requêtes par minute et par adresse IP**, toutes routes
 confondues. Les limites sont comptées **par clé et par route** : une rafale de
@@ -180,13 +194,14 @@ compte Alanya (`404 RECIPIENT_NOT_FOUND` sinon).
 L'utilisateur voit le message avec deux boutons. Toucher un bouton envoie son
 `title` comme une réponse ordinaire (`"OUI"` ou `"NON"`). Comme chez Meta : **3
 boutons au plus, 20 caractères par `title`**. Pas de crochets `[` `]` dans les
-titres. L'`id` est accepté, mais n'est pas encore utilisé.
+titres.
 
 ⚠️ **N'écrivez pas de crochets dans vos textes** : « Commande [12345] prête »
 afficherait un bouton « 12345 » et retirerait le numéro de la phrase.
 
-🔴 **La réponse de l'utilisateur ne vous est pas transmise** : elle arrive dans
-la conversation Alanya, mais votre serveur n'en est pas averti (§8).
+La réponse de l'utilisateur arrive sur votre webhook en `type: "interactive"`
+(§8.2). ⚠️ Son `button_reply.id` est le **`title`** du bouton : l'`id` que vous
+donnez n'est pas encore conservé. Choisissez donc des titres distincts.
 
 ### 5.2 Un fichier
 
@@ -233,6 +248,22 @@ Champ facultatif : `duration_ms`, pour un audio ou une vidéo. Réponse :
 
 Envoyer du JSON ici renvoie `400 INVALID_REQUEST`. Vous ne pouvez joindre que les
 fichiers téléversés avec votre propre clé.
+
+### 6.1 Télécharger un fichier reçu
+
+`GET /api/v1/media/{id}` — le webhook (§8.2) ne donne que l'`id` d'une photo,
+d'une vidéo, d'un vocal ou d'un document envoyé à votre enseigne. Le fichier
+se télécharge avec votre clé ; la réponse peut être une redirection vers le
+stockage, d'où `-L` :
+
+```bash
+curl -L "https://api.alanya.cloud/api/v1/media/<id>" \
+  -H "X-Api-Key: $ALANYA_API_KEY" -o fichier-recu
+```
+
+Seuls vos propres fichiers et ceux des conversations de votre enseigne sont
+accessibles (sinon `404 MEDIA_NOT_FOUND`). Un fichier chiffré de bout en bout
+ou envoyé « à vue unique » ne peut pas être téléchargé (`403`).
 
 ## 7. Codes de vérification
 
@@ -314,8 +345,54 @@ L'enveloppe est celle de Meta :
 Testez toujours `field` et `status` : d'autres valeurs viendront.
 
 ⚠️ **Aujourd'hui, seul `status: "sent"` est envoyé**, au moment de l'envoi. Les
-statuts `delivered`, `read` et `failed`, et les messages que les utilisateurs
-envoient à votre enseigne, ne sont pas encore transmis.
+statuts `delivered`, `read` et `failed` ne sont pas encore transmis.
+
+### 8.2 Les messages reçus par votre enseigne
+
+Quand un utilisateur écrit à votre enseigne (téléphone, web, transfert), votre
+webhook reçoit le message dans la même enveloppe, avec `messages` et
+`contacts` au lieu de `statuses` :
+
+```json
+{
+  "object": "alanya_business_account",
+  "entry": [{
+    "id": "<identifiant de l'enseigne>",
+    "changes": [{
+      "field": "messages",
+      "value": {
+        "messaging_product": "alanya",
+        "metadata": { "display_phone_number": "20200001", "phone_number_id": "<identifiant du numéro>" },
+        "contacts": [{ "profile": { "name": "Awa" }, "alanya_id": "12345678" }],
+        "messages": [{
+          "from": "12345678",
+          "id": "9f1c…",
+          "timestamp": "1797707398",
+          "type": "text",
+          "text": { "body": "Bonjour, ma commande est-elle prête ?" }
+        }]
+      }
+    }]
+  }]
+}
+```
+
+| `type` | Contenu |
+|---|---|
+| `text` | `text.body` |
+| `interactive` | un appui sur un bouton : `interactive.button_reply` `{ id, title }` (l'`id` vaut le `title`), et `context.id` = le message aux boutons |
+| `image`, `video` | `{ id, mime_type, caption }` — télécharger par §6.1 |
+| `audio` | `{ id, mime_type, voice: true }` |
+| `document` | `{ id, mime_type, filename, caption }` |
+| `location` | `{ latitude, longitude, name }` |
+| `contacts` | même forme qu'à l'envoi (§5.3) |
+| `unsupported` | message illisible par le serveur (chiffré de bout en bout, sticker) ; détail dans `errors` |
+
+`context` `{ from, id }` est présent quand l'utilisateur répond à un message
+précis. Seules les **conversations directes** avec l'enseigne sont transmises,
+pas les groupes. Les messages que votre enseigne envoie ne reviennent pas comme
+reçus. Une enseigne toute neuve reçoit ses messages **au plus une minute** après
+sa création.
 
 ### Vérifier la signature
 
@@ -348,8 +425,7 @@ function signatureValide(corpsBrut, entete, secret) {
 
 - **lire des données** : liste des utilisateurs, des entreprises, des agents,
   des appels ou des positions. Elle sert à **envoyer**, pas à consulter ;
-- **vous transmettre les messages reçus** par votre enseigne, ni les réponses
-  aux boutons ;
+- **vous transmettre les statuts** `delivered`, `read` et `failed` ;
 - **passer des appels.**
 
 Si votre plateforme a besoin de l'une de ces fonctions, **dites-le-nous** : nous
