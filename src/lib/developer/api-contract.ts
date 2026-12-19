@@ -120,15 +120,39 @@ export const STATUT_TROP_DE_REQUETES = 429;
  * ICI, à la frontière, et nulle part ailleurs.
  */
 export const STATUT_MESSAGE = {
-  SENT: "ENVOYE",
-  DELIVERED: "REMIS",
-  READ: "LU",
-  FAILED: "ECHEC",
+  SENT: "sent",
+  DELIVERED: "delivered",
+  READ: "read",
+  FAILED: "failed",
 } as const;
 
 export type StatutMessage = (typeof STATUT_MESSAGE)[keyof typeof STATUT_MESSAGE];
 
-/** Traduit un statut de base vers le vocabulaire de l'API. */
+/**
+ * Le statut public d'un message, aux noms de Meta (19/12/2026, décision du
+ * user : l'API reprend la forme de l'API WhatsApp Cloud).
+ */
 export function statutPublic(statutBase: string): StatutMessage {
-  return STATUT_MESSAGE[statutBase as keyof typeof STATUT_MESSAGE] ?? "ENVOYE";
+  return STATUT_MESSAGE[statutBase as keyof typeof STATUT_MESSAGE] ?? "sent";
 }
+
+/**
+ * `messaging_product`, comme chez Meta : nous y mettons « alanya ». Accepté en
+ * entrée (facultatif, mais s'il est donné il doit valoir « alanya »), toujours
+ * rendu en sortie.
+ */
+export const PRODUIT = "alanya";
+
+/**
+ * Le 422 d'une requête mal formée, EN ANGLAIS comme tout le reste de l'API
+ * (`handleError` répond en français pour le reste du serveur).
+ */
+export function erreurValidation(erreur: unknown): Response | null {
+  const e = erreur as { name?: string; flatten?: () => unknown };
+  if (e?.name !== "ZodError" || typeof e.flatten !== "function") return null;
+  return Response.json(
+    { error: { message: "Invalid request", code: "VALIDATION", details: e.flatten() } },
+    { status: 422 },
+  );
+}
+

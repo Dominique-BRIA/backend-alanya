@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { ok, fail } from "@/lib/http";
 import { routeV1, type CleAuthentifiee } from "@/lib/developer/authentifier";
-import { CODE } from "@/lib/developer/api-contract";
+import { CODE, PRODUIT } from "@/lib/developer/api-contract";
 import { verifierCode } from "@/lib/verification/service";
 
 const CHEMIN = "/api/v1/verifications/check";
@@ -29,19 +29,27 @@ const CHEMIN = "/api/v1/verifications/check";
  * de destinations qu'il voulait — un code à six chiffres ne tient pas longtemps
  * à ce régime.
  */
+/** Les finalités et canaux, en anglais à l'extérieur, comme le reste. */
+const FINALITE: Record<string, string> = {
+  auth_2fa: "AUTH_2FA",
+  agent_creation: "CREATION_AGENT",
+  contact_validation: "VALIDATION_CONTACT",
+};
+
 export async function POST(req: NextRequest) {
   return routeV1(req, { chemin: CHEMIN, plafondParMinute: 30 }, (cle) => verifier(req, cle));
 }
 
 async function verifier(req: NextRequest, cle: CleAuthentifiee): Promise<Response> {
   const body = await req.json().catch(() => ({}));
-  const finalite = body.finalite?.toString().trim();
-  const destination = body.destination?.toString().trim();
+  const purpose = body.purpose?.toString().trim().toLowerCase();
+  const finalite = purpose ? FINALITE[purpose] : undefined;
+  const destination = body.to?.toString().trim();
   const code = body.code?.toString().trim();
 
   if (!finalite || !destination || !code) {
     return fail(
-      "Les champs finalite, destination et code sont requis.",
+      'Fields "purpose", "to" and "code" are required.',
       400,
       CODE.REQUETE_INVALIDE,
     );
@@ -59,8 +67,8 @@ async function verifier(req: NextRequest, cle: CleAuthentifiee): Promise<Respons
     console.warn(
       `[verifications] refus ${r.motif} — finalité ${finalite}, destination ${destination}`,
     );
-    return ok({ verifie: false, essaisRestants: r.essaisRestants }, 200);
+    return ok({ messaging_product: PRODUIT, verified: false, attempts_remaining: r.essaisRestants }, 200);
   }
 
-  return ok({ verifie: true });
+  return ok({ messaging_product: PRODUIT, verified: true });
 }

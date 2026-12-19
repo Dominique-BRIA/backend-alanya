@@ -91,7 +91,7 @@ export async function routeV1(
 
   if (!rawKey) {
     return fail(
-      "Clé API manquante. En-tête X-Api-Key ou Authorization: Bearer ak_... requis.",
+      "Missing API key. Send it in the X-Api-Key header or as Authorization: Bearer ak_...",
       401,
       CODE.CLE_MANQUANTE,
     );
@@ -99,7 +99,7 @@ export async function routeV1(
 
   const donnees = await validateApiKey(rawKey);
   if (!donnees) {
-    return fail("Clé API invalide, révoquée ou introuvable.", 401, CODE.CLE_INVALIDE);
+    return fail("Invalid, revoked or unknown API key.", 401, CODE.CLE_INVALIDE);
   }
 
   const cle: CleAuthentifiee = {
@@ -123,7 +123,7 @@ export async function routeV1(
     reponse = await traitement(cle);
   } catch (erreur) {
     console.error(`[v1 ${options.chemin}]`, erreur);
-    reponse = fail("Erreur interne du serveur.", 500, CODE.ERREUR_INTERNE);
+    reponse = fail("Internal server error.", 500, CODE.ERREUR_INTERNE);
   }
 
   void journaliser(cle, options.chemin, methode, reponse.status, Date.now() - debut);
@@ -143,7 +143,7 @@ export async function routeV1(
  */
 function tropDeRequetes(retryAfterSec: number): Response {
   const reponse = fail(
-    "Trop de requêtes. Attendez avant de réessayer.",
+    "Too many requests. Wait before retrying.",
     STATUT_TROP_DE_REQUETES,
     CODE.TROP_DE_REQUETES,
   );

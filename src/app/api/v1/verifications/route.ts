@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { ok, fail } from "@/lib/http";
 import { routeV1, type CleAuthentifiee } from "@/lib/developer/authentifier";
-import { CODE, STATUT_TROP_DE_REQUETES } from "@/lib/developer/api-contract";
+import { CODE, PRODUIT, STATUT_TROP_DE_REQUETES } from "@/lib/developer/api-contract";
 import { emettreCode } from "@/lib/verification/service";
 
 const CHEMIN = "/api/v1/verifications";
@@ -28,25 +28,35 @@ const CHEMIN = "/api/v1/verifications";
  * destination et par heure, par IP et par heure — tous deux contrôlés AVANT le
  * tirage du code, plus le plafond par clé de `routeV1`.
  */
+/** Les finalités et canaux, en anglais à l'extérieur, comme le reste. */
+const FINALITE: Record<string, string> = {
+  auth_2fa: "AUTH_2FA",
+  agent_creation: "CREATION_AGENT",
+  contact_validation: "VALIDATION_CONTACT",
+};
+const CANAL: Record<string, string> = { email: "EMAIL", alanya: "ALANYA" };
+
 export async function POST(req: NextRequest) {
   return routeV1(req, { chemin: CHEMIN, plafondParMinute: 20 }, (cle) => emettre(req, cle));
 }
 
 async function emettre(req: NextRequest, cle: CleAuthentifiee): Promise<Response> {
   const body = await req.json().catch(() => ({}));
-  const finalite = body.finalite?.toString().trim();
-  const destination = body.destination?.toString().trim();
-  const canal = body.canal?.toString().trim() || null;
+  const purpose = body.purpose?.toString().trim().toLowerCase();
+  const finalite = purpose ? FINALITE[purpose] : undefined;
+  const destination = body.to?.toString().trim();
+  const channel = body.channel?.toString().trim().toLowerCase() || null;
+  const canal = channel ? (CANAL[channel] ?? "?") : null;
   /*
    * La langue du courriel : le champ `langue` quand la plateforme le donne —
    * elle connaît la langue de SON utilisateur —, sinon l'en-tête
    * `Accept-Language` de la requête, sinon le français.
    */
-  const langue = body.langue?.toString().trim() || req.headers.get("accept-language");
+  const langue = body.language?.toString().trim() || req.headers.get("accept-language");
 
   if (!finalite || !destination) {
     return fail(
-      "Les champs finalite et destination sont requis.",
+      'Fields "purpose" (auth_2fa, agent_creation or contact_validation) and "to" are required.',
       400,
       CODE.REQUETE_INVALIDE,
     );
@@ -76,7 +86,7 @@ async function emettre(req: NextRequest, cle: CleAuthentifiee): Promise<Response
   if (!r.ok) {
     if (r.motif === "TROP_DE_DEMANDES") {
       return fail(
-        "Trop de demandes de code pour cette destination. Réessayez plus tard.",
+        "Too many codes requested for this recipient. Try again later.",
         STATUT_TROP_DE_REQUETES,
         CODE.TROP_DE_REQUETES,
       );
@@ -86,24 +96,25 @@ async function emettre(req: NextRequest, cle: CleAuthentifiee): Promise<Response
       // répondait « envoyé avec succès » quand rien ne partait, et l'appelant
       // n'avait aucun moyen de le savoir.
       return fail(
-        "Le code n'a pas pu être remis à cette destination.",
+        "The code could not be delivered to this recipient.",
         502,
         CODE.VERIFICATION_NON_REMISE,
       );
     }
     return fail(
-      "Finalité, canal ou compte invalide.",
+      "Invalid purpose, channel or account.",
       400,
       CODE.REQUETE_INVALIDE,
     );
   }
 
   return ok({
+    messaging_product: PRODUIT,
     id: r.id,
-    finalite,
-    canal: r.canal,
-    destination,
-    expireA: r.expireA.toISOString(),
-    livraison: "REMIS",
+    purpose,
+    channel: r.canal.toLowerCase(),
+    to: destination,
+    expiration_timestamp: String(Math.floor(r.expireA.getTime() / 1000)),
+    delivery_status: "delivered",
   });
 }

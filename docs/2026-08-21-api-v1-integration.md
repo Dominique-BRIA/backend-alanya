@@ -1,12 +1,14 @@
 # API Alanya v1 — guide d'intégration serveur à serveur
 
-Version du 14 décembre 2026. Elle remplace toutes les versions précédentes.
+Version du 19 décembre 2026. Elle remplace toutes les versions précédentes.
+
+**Les noms et la forme sont ceux de l'API WhatsApp Cloud de Meta** : `to`, `type`, un sous-objet par type (`text.body`, `image.id`…), statuts `sent`, `delivered`, `read`, `failed`, horodatages en secondes Unix. Une équipe qui connaît WhatsApp s'y retrouve tout de suite.
 
 **Pour qui :** l'équipe dont le serveur doit communiquer avec Alanya Work.
 **Ce que l'API permet :** envoyer des messages et des fichiers aux utilisateurs
 d'Alanya, et leur envoyer des codes de vérification.
 
-Toutes les routes décrites ici ont été essayées le 14/12/2026, avec leurs cas
+Toutes les routes décrites ici ont été essayées le 19/12/2026, avec leurs cas
 d'erreur.
 
 ---
@@ -52,13 +54,13 @@ Authorization: Bearer ak_live_…
 
 ## 3. Forme des réponses
 
-**Succès :** la donnée directement, sans enveloppe. `201` quand la requête crée
-quelque chose (un message, un fichier), `200` sinon.
+**Succès :** statut `200`, comme chez Meta. Chaque réponse porte
+`"messaging_product": "alanya"`.
 
 **Erreur :** toujours cette forme.
 
 ```json
-{ "error": { "message": "Trop de requêtes. Attendez avant de réessayer.", "code": "RATE_LIMITED" } }
+{ "error": { "message": "Too many requests. Wait before retrying.", "code": "RATE_LIMITED" } }
 ```
 
 `message` est écrit pour un humain et peut changer ; `code` est écrit pour votre
@@ -68,8 +70,8 @@ programme et ne change pas. **Testez toujours `code`, jamais `message`.**
 |---|---|---|---|
 | `API_KEY_MISSING` | 401 | Aucune clé dans la requête | Non |
 | `API_KEY_INVALID` | 401 | Clé inconnue ou révoquée | Non |
-| `VALIDATION` | 422 | Champ absent, vide ou hors limites, ou corps qui n'est pas du JSON | Non |
-| `INVALID_REQUEST` | 400 | Mauvais format de requête (par exemple du JSON envoyé à `/media`) | Non |
+| `VALIDATION` | 422 | Corps illisible, champ absent ou hors limites (détail dans `error.details`) | Non |
+| `INVALID_REQUEST` | 400 | Mauvais format (par exemple du JSON envoyé à `/media`) | Non |
 | `RECIPIENT_NOT_FOUND` | 404 | Aucun compte Alanya ne porte ce numéro | Non |
 | `RECIPIENT_BLOCKED` | 403 | L'enseigne et le destinataire sont bloqués entre eux | Non |
 | `MESSAGE_REFUSED` | 409 | Message refusé pour une autre raison, donnée dans `message` | Non |
@@ -84,8 +86,8 @@ programme et ne change pas. **Testez toujours `code`, jamais `message`.**
 Un `422 VALIDATION` détaille le champ en cause :
 
 ```json
-{ "error": { "message": "Données invalides", "code": "VALIDATION",
-             "details": { "fieldErrors": { "texte": ["String must contain at most 500 character(s)"] } } } }
+{ "error": { "message": "Invalid request", "code": "VALIDATION",
+             "details": { "fieldErrors": { "to": ["Required"] } } } }
 ```
 
 ## 4. Limites de cadence
@@ -99,16 +101,12 @@ Un `422 VALIDATION` détaille le champ en cause :
 
 En plus : **120 requêtes par minute et par adresse IP**, toutes routes
 confondues. Les limites sont comptées **par clé et par route** : une rafale de
-messages ne bloque pas vos codes de vérification.
-
-Au-delà, la réponse est `429 RATE_LIMITED` avec un en-tête **`Retry-After`** en
-secondes. Attendez cette durée, puis réessayez.
+messages ne bloque pas vos codes de vérification. Au-delà, la réponse est
+`429 RATE_LIMITED` avec un en-tête **`Retry-After`** en secondes.
 
 `POST /api/v1/verifications` est aussi limitée **par destinataire et par
-heure**, pour protéger la personne qui reçoit les codes.
-
-Ces chiffres sont des points de départ : donnez-nous vos volumes (§9) et nous
-les ajusterons.
+heure**, pour protéger la personne qui reçoit les codes. Ces chiffres sont des
+points de départ : donnez-nous vos volumes (§9).
 
 ## 5. Envoyer un message
 
@@ -118,159 +116,206 @@ les ajusterons.
 curl -X POST https://api.alanya.cloud/api/v1/messages \
   -H "X-Api-Key: $ALANYA_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "destinataire": "12345678", "type": "TEXT", "texte": "Bonjour" }'
+  -d '{
+    "messaging_product": "alanya",
+    "recipient_type": "individual",
+    "to": "12345678",
+    "type": "text",
+    "text": { "body": "Bonjour" }
+  }'
 ```
 
-| Champ | Obligatoire | Description |
-|---|---|---|
-| `destinataire` | oui | Numéro Alanya (Alanya ID) ou numéro de mobile du destinataire |
-| `type` | non | `TEXT` (par défaut), `IMAGE`, `VIDEO`, `AUDIO`, `FILE`, `CONTACT`, `LOCATION` |
-| `texte` | selon le cas | Le message, ou la légende d'un fichier. **500 caractères au plus**, refusé au-delà |
-| `mediaIds` | selon le cas | Jusqu'à 10 identifiants rendus par `POST /api/v1/media` |
-| `options` | non | Boutons de réponse rapide (§5.1) |
-
-Il faut au moins un `texte` ou un `mediaIds`.
-
-Réponse `201` :
+Réponse :
 
 ```json
 {
-  "id": "3f9a…",
-  "statut": "ENVOYE",
-  "destinataire": "12345678",
-  "conversationId": "8c21…",
-  "type": "TEXT",
-  "medias": [],
-  "envoyeA": "2026-12-14T10:02:11.482Z"
+  "messaging_product": "alanya",
+  "contacts": [{ "input": "12345678", "alanya_id": "12345678" }],
+  "messages": [{ "id": "3f9a…", "message_status": "accepted" }]
 }
 ```
 
-`id` est l'identifiant du message, le même que dans les webhooks (§8).
+`messages[0].id` est l'identifiant du message, le même que dans le webhook. Comme
+chez Meta, la réponse dit que le message est accepté ; la suite arrive par le
+webhook.
 
-Le destinataire doit avoir un compte Alanya : on ne peut pas écrire à un numéro
-qui n'est pas sur la plateforme (`404 RECIPIENT_NOT_FOUND`).
+| Champ | Obligatoire | Description |
+|---|---|---|
+| `messaging_product` | non | Toujours `alanya` |
+| `recipient_type` | non | Toujours `individual` |
+| `to` | oui | Numéro Alanya (Alanya ID) ou numéro de mobile du destinataire |
+| `type` | non | `text` (par défaut), `image`, `video`, `audio`, `document`, `contacts`, `location`, `interactive` |
+| `text` | type `text` | `{ "body": "…" }`, 500 caractères au plus |
+| `image`, `video` | selon le type | `{ "id": "…", "caption": "…" }` |
+| `audio` | type `audio` | `{ "id": "…" }` |
+| `document` | type `document` | `{ "id": "…", "caption": "…", "filename": "…" }` |
+| `contacts` | type `contacts` | voir §5.3 |
+| `location` | type `location` | `{ "latitude": 3.848, "longitude": 11.502, "name": "…", "address": "…" }` |
+| `interactive` | type `interactive` | boutons de réponse rapide, voir §5.1 |
+
+Le sous-objet qui porte le message doit être celui du `type`. Un fichier se
+donne par son `id` (rendu par `POST /api/v1/media`) : **`link` n'est pas
+accepté**. Un message porte un seul fichier. Le destinataire doit avoir un
+compte Alanya (`404 RECIPIENT_NOT_FOUND` sinon).
 
 ### 5.1 Boutons de réponse rapide
 
 ```json
-{ "destinataire": "12345678", "texte": "Confirmez-vous le rendez-vous ?", "options": ["OUI", "NON"] }
+{
+  "to": "12345678",
+  "type": "interactive",
+  "interactive": {
+    "type": "button",
+    "body": { "text": "Confirmez-vous le rendez-vous ?" },
+    "action": {
+      "buttons": [
+        { "type": "reply", "reply": { "id": "oui", "title": "OUI" } },
+        { "type": "reply", "reply": { "id": "non", "title": "NON" } }
+      ]
+    }
+  }
+}
 ```
 
 L'utilisateur voit le message avec deux boutons. Toucher un bouton envoie son
-libellé comme une réponse ordinaire (`"OUI"` ou `"NON"`).
+`title` comme une réponse ordinaire (`"OUI"` ou `"NON"`). Comme chez Meta : **3
+boutons au plus, 20 caractères par `title`**. Pas de crochets `[` `]` dans les
+titres. L'`id` est accepté, mais n'est pas encore utilisé.
 
-| Contrainte | Valeur |
-|---|---|
-| Nombre de boutons | 1 à 10 (2 ou 3 se lisent le mieux) |
-| Longueur d'un libellé | 24 caractères |
-| Caractères interdits | `[` et `]` |
-| Types | tous sauf `CONTACT` et `LOCATION` |
+⚠️ **N'écrivez pas de crochets dans vos textes** : « Commande [12345] prête »
+afficherait un bouton « 12345 » et retirerait le numéro de la phrase.
 
-⚠️ **N'écrivez pas de crochets dans vos textes**, même sans `options` :
-« Commande [12345] prête » afficherait un bouton « 12345 » et retirerait le
-numéro de la phrase.
+🔴 **La réponse de l'utilisateur ne vous est pas transmise** : elle arrive dans
+la conversation Alanya, mais votre serveur n'en est pas averti (§8).
 
-🔴 **La réponse de l'utilisateur ne vous est pas transmise.** Elle arrive dans la
-conversation Alanya, mais votre serveur n'en est pas averti (§8).
+### 5.2 Un fichier
 
-## 6. Envoyer un fichier
+D'abord le fichier (§6), puis le message :
 
-D'abord le fichier, en `multipart/form-data`, champ `file` :
+```json
+{ "to": "12345678", "type": "document",
+  "document": { "id": "b7d0…", "caption": "Votre facture", "filename": "facture-0042.pdf" } }
+```
+
+`filename` est le nom que verra le destinataire.
+
+### 5.3 Un contact, une position
+
+```json
+{ "to": "12345678", "type": "contacts",
+  "contacts": [{ "name": { "formatted_name": "Service client" },
+                 "phones": [{ "phone": "+237691234567", "wa_id": "87654321" }] }] }
+```
+
+`wa_id` est l'Alanya ID du contact, s'il en a un.
+
+```json
+{ "to": "12345678", "type": "location",
+  "location": { "latitude": 3.848, "longitude": 11.502, "name": "Agence", "address": "Yaoundé" } }
+```
+
+## 6. Téléverser un fichier
+
+`POST /api/v1/media` — `multipart/form-data`, comme chez Meta :
 
 ```bash
 curl -X POST https://api.alanya.cloud/api/v1/media \
   -H "X-Api-Key: $ALANYA_API_KEY" \
+  -F "messaging_product=alanya" \
   -F "file=@facture.pdf"
 ```
 
-Champ facultatif : `durationMs`, pour un audio ou une vidéo.
+Champ facultatif : `duration_ms`, pour un audio ou une vidéo. Réponse :
 
 ```json
-{ "id": "b7d0…", "url": "/api/media/b7d0…", "nomFichier": "facture.pdf",
-  "typeMime": "application/pdf", "octets": 48213, "dureeMs": null }
+{ "id": "b7d0…" }
 ```
 
-Puis le message, avec cet identifiant :
-
-```json
-{ "destinataire": "12345678", "type": "FILE", "texte": "Votre facture", "mediaIds": ["b7d0…"] }
-```
-
-Envoyer du JSON à `/media` au lieu d'un fichier renvoie `400 INVALID_REQUEST`.
-Vous ne pouvez joindre que les fichiers téléversés avec votre propre clé.
+Envoyer du JSON ici renvoie `400 INVALID_REQUEST`. Vous ne pouvez joindre que les
+fichiers téléversés avec votre propre clé.
 
 ## 7. Codes de vérification
+
+Meta n'a pas d'équivalent direct : ces deux routes suivent les mêmes règles de
+nommage.
 
 ### Émettre un code
 
 `POST /api/v1/verifications`
 
 ```json
-{ "finalite": "AUTH_2FA", "destination": "personne@exemple.com", "canal": "EMAIL", "langue": "fr" }
+{ "purpose": "auth_2fa", "to": "personne@exemple.com", "channel": "email", "language": "fr" }
 ```
 
 | Champ | Valeurs |
 |---|---|
-| `finalite` | `AUTH_2FA` · `CREATION_AGENT` · `VALIDATION_CONTACT` |
-| `destination` | adresse e-mail (canal `EMAIL`) ou numéro Alanya (canal `ALANYA`) |
-| `canal` | `EMAIL` ou `ALANYA` (message dans l'application). Par défaut `EMAIL` pour `AUTH_2FA` |
-| `langue` | `fr` · `en` · `es` · `de` · `pt` · `ru` · `zh` · `sv` · `no`. Par défaut : français |
+| `purpose` | `auth_2fa` · `agent_creation` · `contact_validation` |
+| `to` | adresse e-mail (canal `email`) ou numéro Alanya (canal `alanya`) |
+| `channel` | `email` ou `alanya` (message dans l'application). Par défaut `email` pour `auth_2fa` |
+| `language` | `fr` · `en` · `es` · `de` · `pt` · `ru` · `zh` · `sv` · `no`. Par défaut : français |
 
 Réponse :
 
 ```json
-{ "id": "…", "finalite": "AUTH_2FA", "canal": "EMAIL", "destination": "…",
-  "expireA": "2026-12-14T10:12:11Z", "livraison": "REMIS" }
+{ "messaging_product": "alanya", "id": "…", "purpose": "auth_2fa", "channel": "email",
+  "to": "personne@exemple.com", "expiration_timestamp": "1797682363", "delivery_status": "delivered" }
 ```
 
-🔴 **La réponse ne contient jamais le code.** C'est nous qui le remettons à la
-personne. `livraison: "REMIS"` veut dire qu'il est réellement parti ; si ce n'est
-pas le cas, vous recevez `502 VERIFICATION_NOT_DELIVERED`, jamais un faux succès.
-
-Un seul code est valable à la fois pour une même enseigne, une même destination
-et une même finalité : en demander un nouveau annule le précédent.
+🔴 **La réponse ne contient jamais le code** : c'est nous qui le remettons.
+`delivery_status: "delivered"` veut dire qu'il est réellement parti ; sinon vous
+recevez `502 VERIFICATION_NOT_DELIVERED`. `expiration_timestamp` est en secondes
+Unix. Demander un nouveau code annule le précédent (même enseigne, même `to`,
+même `purpose`).
 
 ### Vérifier un code
 
 `POST /api/v1/verifications/check`
 
 ```json
-{ "finalite": "AUTH_2FA", "destination": "personne@exemple.com", "code": "482913" }
+{ "purpose": "auth_2fa", "to": "personne@exemple.com", "code": "482913" }
 ```
 
 ```json
-{ "verifie": true }
+{ "messaging_product": "alanya", "verified": true }
 ```
 
 ```json
-{ "verifie": false, "essaisRestants": 4 }
+{ "messaging_product": "alanya", "verified": false, "attempts_remaining": 4 }
 ```
 
-Un code ne sert **qu'une fois**. Un refus ne donne volontairement pas sa raison
-(faux, expiré, déjà utilisé) ; affichez en revanche `essaisRestants` à votre
-utilisateur.
+Un code ne sert **qu'une fois**. Un refus ne donne volontairement pas sa raison ;
+affichez `attempts_remaining` à votre utilisateur.
 
 ## 8. Webhooks
 
 Un webhook par enseigne, réglé dans la console. Nous appelons votre adresse en
-`POST`, avec un délai de 5 secondes, sans suivre de redirection.
+`POST`, délai de 5 secondes, sans suivre de redirection. L'adresse doit être en
+**`https://`** et **joignable depuis Internet**.
 
-L'adresse doit être en **`https://`** et **joignable depuis Internet** : une
-adresse locale ou de réseau privé est refusée.
+L'enveloppe est celle de Meta :
 
 ```json
 {
-  "evenement": "message.statut",
-  "emisA": "2026-12-14T10:02:11.482Z",
-  "donnees": { "messageId": "3f9a…", "statut": "ENVOYE", "destinataire": "12345678" }
+  "object": "alanya_business_account",
+  "entry": [{
+    "id": "<identifiant de l'enseigne>",
+    "changes": [{
+      "field": "messages",
+      "value": {
+        "messaging_product": "alanya",
+        "metadata": { "display_phone_number": "20200001", "phone_number_id": "<identifiant du numéro>" },
+        "statuses": [{ "id": "3f9a…", "status": "sent", "timestamp": "1797681763", "recipient_id": "12345678" }]
+      }
+    }]
+  }]
 }
 ```
 
-Testez toujours `evenement` : d'autres valeurs viendront.
+Testez toujours `field` et `status` : d'autres valeurs viendront.
 
-⚠️ **Aujourd'hui, un seul appel part : au moment de l'envoi (`ENVOYE`).** Les
-statuts « remis » et « lu », et les messages que les utilisateurs envoient à
-votre enseigne, ne sont pas encore transmis.
+⚠️ **Aujourd'hui, seul `status: "sent"` est envoyé**, au moment de l'envoi. Les
+statuts `delivered`, `read` et `failed`, et les messages que les utilisateurs
+envoient à votre enseigne, ne sont pas encore transmis.
 
 ### Vérifier la signature
 
@@ -280,8 +325,8 @@ Chaque appel porte l'en-tête :
 X-Alanya-Signature: sha256=<hex>
 ```
 
-`<hex>` est le HMAC-SHA256 du **corps brut** de la requête, avec le secret
-`whsec_…` affiché dans la console. Exemple en Node.js :
+`<hex>` est le HMAC-SHA256 du **corps brut**, avec le secret `whsec_…` de la
+console. En Node.js :
 
 ```js
 const crypto = require("crypto");
@@ -296,9 +341,6 @@ function signatureValide(corpsBrut, entete, secret) {
 1. Calculez sur les octets reçus, **avant** tout `JSON.parse`.
 2. Comparez avec `timingSafeEqual`, jamais avec `===`.
 3. **Rejetez toute requête sans signature valide.**
-
-Le secret se réaffiche dans la console à tout moment ; « Changer le secret » en
-tire un nouveau et l'ancien cesse aussitôt de valoir.
 
 ## 9. Ce que l'API ne fait pas, et ce qu'il nous faut de vous
 

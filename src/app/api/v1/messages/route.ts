@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { ok, fail, handleError } from '@/lib/http';
 import { routeV1, type CleAuthentifiee } from '@/lib/developer/authentifier';
-import { CODE, statutPublic } from '@/lib/developer/api-contract';
+import { CODE, PRODUIT, erreurValidation, statutPublic } from '@/lib/developer/api-contract';
 import { notifierStatutMessage } from '@/lib/developer/webhook';
 import { findOrCreateDirectConversation } from '@/modules/messaging/access';
-import { creerMessage } from '@/modules/messaging/envoi';
+import { creerMessage, type TypeMessage } from '@/modules/messaging/envoi';
 import { chargeValide, LONGUEUR_MAX_CONTENU } from '@/lib/message-payload.mjs';
 
 const CHEMIN = '/api/v1/messages';
@@ -18,115 +18,138 @@ const CHEMIN = '/api/v1/messages';
  * n'avait encore intégré l'API : c'était la dernière occasion de la corriger
  * sans coûter une reprise à qui que ce soit.
  *
- * Ce qui change, et pourquoi :
+ * ⚠️ FORME DE L'API WHATSAPP CLOUD DE META depuis le 19/12/2026 (décision du
+ * user) : `to`, `type` et un sous-objet par type (`text.body`, `image.id`…),
+ * réponse `messages[].id`. Le 21/08 on l'avait quittée pour des noms
+ * français ; personne ne s'en servait encore, le retour ne casse personne.
  *
- * - **Plus d'imitation de WhatsApp Cloud API.** L'ancienne route acceptait
- *   `to` / `recipientNumber` / `phone` pour la même chose, et `text.body` /
- *   `content` / `text` pour la même autre — une cascade de `||` où toute faute
- *   de frappe devenait un champ vide plutôt qu'une erreur. Elle répondait en
- *   plus `wa_id` et `messaging_product`, qui annonçaient un WhatsApp qui
- *   n'existe pas. **Un nom par champ.**
- * - **L'identifiant est l'identifiant.** Plus de préfixe `wamid.` à retirer
- *   pour retrouver la ligne `message`.
- * - **201 et non 200** : la requête crée une ressource.
- * - **Zod**, comme les 101 autres routes du backend, donc un 422 uniforme
- *   portant `err.flatten()` au lieu d'un 400 maison.
+ * Ce qui reste de la refonte d'août :
+ * - **Un nom par champ**, et tout ce qui n'existe pas chez nous est refusé.
+ * - **L'identifiant est l'identifiant**, sans préfixe.
+ * - **Zod**, avec un 422 en anglais (`erreurValidation`).
  * - **La séquence d'envoi est partagée** avec la route de conversation
- *   (`creerMessage`) : l'API hérite d'un coup du contrôle de blocage, des
- *   messages éphémères et de `lastMessageType`, dont elle était privée.
+ *   (`creerMessage`) : blocage, messages éphémères, `lastMessageType`.
  */
 
-/**
- * ⚠️ `destinataire` n'est PAS `publicNumberSchema`.
+/*
+ * 🔴 LA FORME DE L'API WHATSAPP CLOUD DE META (19/12/2026, décision du user,
+ * qui revient sur celle du 21/08) : mêmes noms, mêmes sous-objets, mêmes
+ * valeurs, pour qu'une équipe qui connaît WhatsApp s'y retrouve. Ce qui
+ * n'existe pas chez nous est refusé, jamais ignoré en silence :
+ *  - un fichier se donne par son `id` (rendu par POST /api/v1/media) ; un
+ *    `link` n'est pas accepté ;
+ *  - `recipient_type` ne vaut que « individual ».
  *
- * La recherche accepte le numéro public Alanya **ou** le mobile, et un mobile
- * n'a pas la forme d'un Alanya ID. Imposer ici le format strict rejetterait un
- * numéro que la couche du dessous sait pourtant résoudre.
+ * `to` est le numéro Alanya ou le mobile de la personne.
  */
+const produit = z.literal(PRODUIT).optional();
+const fichier = (avecLegende: boolean) =>
+  z.object({
+    id: z.string().uuid(),
+    ...(avecLegende ? { caption: z.string().trim().min(1).max(LONGUEUR_MAX_CONTENU).optional() } : {}),
+  });
+
+const interactifSchema = z
+  .object({
+    type: z.literal('button'),
+    body: z.object({ text: z.string().trim().min(1).max(LONGUEUR_MAX_CONTENU) }),
+    action: z.object({
+      buttons: z
+        .array(
+          z.object({
+            type: z.literal('reply'),
+            reply: z.object({
+              id: z.string().max(256).optional(),
+              title: z
+                .string()
+                .trim()
+                .min(1)
+                .max(20)
+                .refine((o) => !o.includes('[') && !o.includes(']'), {
+                  message: 'A button title cannot contain square brackets',
+                }),
+            }),
+          }),
+        )
+        .min(1)
+        .max(3),
+    }),
+  });
+
 const envoiV1Schema = z
   .object({
-    destinataire: z.string().trim().min(3).max(30),
+    messaging_product: produit,
+    recipient_type: z.literal('individual').optional(),
+    to: z.string().trim().min(3).max(30),
     type: z
-      .enum(['TEXT', 'IMAGE', 'FILE', 'AUDIO', 'VIDEO', 'CONTACT', 'LOCATION'])
-      .default('TEXT'),
-    /*
-     * ⚠️ 500 CARACTÈRES AU PLUS (07/11/2026), la taille de la colonne. L'API en
-     * acceptait 8 000, et la base COUPAIT le reste sans rien dire : l'appelant
-     * recevait un 201 pour un message tronqué. Les boutons, ajoutés en fin de
-     * texte, disparaissaient les premiers. Le refus est maintenant explicite —
-     * voir aussi le contrôle de longueur avec les boutons, plus bas.
-     */
-    texte: z.string().trim().min(1).max(LONGUEUR_MAX_CONTENU).optional(),
-    mediaIds: z.array(z.string().uuid()).max(10).optional(),
-    /*
-     * Boutons de réponse rapide — « Veux-tu manger ? [OUI] [NON] ».
-     *
-     * ⚠️ UN LIBELLÉ NE PEUT PAS CONTENIR DE CROCHET. Les deux clients
-     * reconnaissent un bouton par `\[([^\]]+)\]` : un crochet dans le libellé
-     * couperait le bouton au mauvais endroit, ou en fabriquerait deux. Le
-     * refuser ici vaut mieux que de livrer un message que personne ne peut
-     * afficher correctement.
-     *
-     * 24 caractères : c'est un libellé de bouton dans une bulle de
-     * conversation, sur un téléphone. Au-delà il déborde ou se tronque, et le
-     * texte du bouton EST ce que l'utilisateur nous renverra.
-     */
-    options: z
+      .enum(['text', 'image', 'video', 'audio', 'document', 'contacts', 'location', 'interactive'])
+      .default('text'),
+    text: z.object({ body: z.string().trim().min(1).max(LONGUEUR_MAX_CONTENU) }).optional(),
+    image: fichier(true).optional(),
+    video: fichier(true).optional(),
+    audio: fichier(false).optional(),
+    document: fichier(true)
+      .extend({ filename: z.string().trim().min(1).max(200).optional() })
+      .optional(),
+    contacts: z
       .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .max(24)
-          .refine((o) => !o.includes('[') && !o.includes(']'), {
-            message: 'Un libellé de bouton ne peut pas contenir de crochet',
-          }),
+        z.object({
+          name: z.object({ formatted_name: z.string().trim().min(1).max(100) }),
+          phones: z
+            .array(
+              z.object({
+                phone: z.string().trim().min(3).max(30).optional(),
+                wa_id: z.string().trim().min(3).max(30).optional(),
+              }),
+            )
+            .max(5)
+            .optional(),
+        }),
       )
       .min(1)
-      .max(10)
+      .max(5)
       .optional(),
+    location: z
+      .object({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        name: z.string().trim().max(100).optional(),
+        address: z.string().trim().max(200).optional(),
+      })
+      .optional(),
+    /*
+     * Boutons de réponse rapide, comme chez Meta : 1 à 3 boutons, 20 caractères
+     * par libellé. Chez nous, toucher un bouton renvoie son `title` comme une
+     * réponse ordinaire ; l'`id` est accepté pour la compatibilité, sans usage.
+     *
+     * ⚠️ UN LIBELLÉ NE PEUT PAS CONTENIR DE CROCHET : les deux clients
+     * reconnaissent un bouton par `\[([^\]]+)\]`.
+     */
+    interactive: interactifSchema.optional(),
   })
-  // Le format des charges CONTACT / LOCATION est tenu par `message-payload.mjs`,
-  // le seul module que les trois clients traversent. On le réutilise plutôt que
-  // de redire la règle ici, où elle divergerait.
-  .refine((d) => chargeValide(d.type, d.texte ?? null), {
-    message: 'Charge invalide : un message CONTACT ou LOCATION porte sa charge JSON dans texte',
-    path: ['texte'],
-  })
-  // Un message sans texte ET sans média ne peut rien afficher chez personne.
-  .refine((d) => Boolean(d.texte) || Boolean(d.mediaIds?.length), {
-    message: 'Un message doit porter un texte ou au moins un média',
-    path: ['texte'],
-  })
-  /*
-   * 🔴 PAS DE BOUTONS SUR UN CONTACT NI UNE LOCATION. Leur `content` est du
-   * JSON : y ajouter « \n[OUI] [NON] » le rendrait illisible, et le message
-   * deviendrait inaffichable chez les trois clients. Le refus est explicite
-   * plutôt que silencieux — cette charge est validée par `chargeValide` juste
-   * au-dessus, elle échouerait donc de toute façon, mais avec un message qui
-   * ne dirait pas la vraie cause.
-   */
-  .refine((d) => !d.options?.length || (d.type !== 'CONTACT' && d.type !== 'LOCATION'), {
-    message: 'Les boutons ne s\'appliquent pas à un message CONTACT ou LOCATION',
-    path: ['options'],
-  })
-  // Des boutons sans question n'ont rien à quoi répondre.
-  .refine((d) => !d.options?.length || Boolean(d.texte), {
-    message: 'Des options exigent un texte : le bouton répond à une question',
-    path: ['options'],
-  })
-  // Texte ET boutons tiennent ensemble dans la colonne : sinon la base
-  // couperait les boutons, et la question resterait sans réponse possible.
+  // Le sous-objet qui porte le message doit être celui du `type`.
+  .refine((d) => d[d.type] !== undefined, (d) => ({
+    message: `A message of type "${d.type}" needs a "${d.type}" object`,
+    path: [d.type],
+  }))
   .refine(
-    (d) =>
-      !d.options?.length ||
-      !d.texte ||
-      composerTexteAvecOptions(d.texte, d.options).length <= LONGUEUR_MAX_CONTENU,
-    {
-      message: `Le texte et ses boutons dépassent ${LONGUEUR_MAX_CONTENU} caractères`,
-      path: ['texte'],
-    },
+    (d) => d.type !== 'interactive' || composerInteractif(d).length <= LONGUEUR_MAX_CONTENU,
+    { message: `Body text and buttons exceed ${LONGUEUR_MAX_CONTENU} characters`, path: ['interactive'] },
   );
+
+type Envoi = z.infer<typeof envoiV1Schema>;
+
+/** Le type interne d'un message. */
+const TYPE_INTERNE: Record<Envoi['type'], TypeMessage> = {
+  text: 'TEXT',
+  image: 'IMAGE',
+  video: 'VIDEO',
+  audio: 'AUDIO',
+  document: 'FILE',
+  contacts: 'CONTACT',
+  location: 'LOCATION',
+  interactive: 'TEXT',
+};
 
 /**
  * Encode les boutons dans le texte, au format que les DEUX clients lisent déjà.
@@ -152,28 +175,77 @@ function composerTexteAvecOptions(texte: string, options: string[]): string {
   return `${texte}\n${options.map((o) => `[${o}]`).join(' ')}`;
 }
 
+function composerInteractif(d: { interactive?: z.infer<typeof interactifSchema> }): string {
+  const i = d.interactive;
+  if (!i) return '';
+  return composerTexteAvecOptions(i.body.text, i.action.buttons.map((b) => b.reply.title));
+}
+
+/** Le contenu stocké (texte, légende ou charge JSON) et les fichiers joints. */
+function versInterne(d: Envoi): { contenu?: string; mediaIds?: string[]; nomFichier?: string } {
+  switch (d.type) {
+    case 'text':
+      return { contenu: d.text!.body };
+    case 'interactive':
+      return { contenu: composerInteractif(d) };
+    case 'image':
+      return { contenu: d.image!.caption as string | undefined, mediaIds: [d.image!.id] };
+    case 'video':
+      return { contenu: d.video!.caption as string | undefined, mediaIds: [d.video!.id] };
+    case 'audio':
+      return { mediaIds: [d.audio!.id] };
+    case 'document':
+      return { contenu: d.document!.caption as string | undefined, mediaIds: [d.document!.id], nomFichier: d.document!.filename };
+    case 'contacts':
+      return {
+        contenu: JSON.stringify({
+          v: 1,
+          contacts: d.contacts!.map((x) => {
+            const tels = (x.phones ?? []).map((p) => p.phone).filter((p): p is string => Boolean(p));
+            const alanyaId = (x.phones ?? []).find((p) => p.wa_id)?.wa_id;
+            return { name: x.name.formatted_name, phones: tels, ...(alanyaId ? { alanyaId } : {}) };
+          }),
+        }),
+      };
+    case 'location': {
+      const l = d.location!;
+      const label = [l.name, l.address].filter(Boolean).join(', ');
+      return {
+        contenu: JSON.stringify({
+          v: 1,
+          location: { lat: l.latitude, lng: l.longitude, ...(label ? { label } : {}) },
+        }),
+      };
+    }
+  }
+  return {};
+}
+
 export async function POST(req: NextRequest) {
   return routeV1(req, { chemin: CHEMIN, plafondParMinute: 60 }, (cle) => envoyer(req, cle));
 }
 
 async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<Response> {
-  let corps: z.infer<typeof envoiV1Schema>;
+  let corps: Envoi;
   try {
     corps = envoiV1Schema.parse(await req.json().catch(() => ({})));
   } catch (erreur) {
-    // `handleError` rend le 422 `{ error: { message, code: "VALIDATION", details } }`
-    // que tout le reste du backend rend déjà pour une faute de forme.
-    return handleError(erreur);
+    return erreurValidation(erreur) ?? handleError(erreur);
+  }
+  const interne = versInterne(corps);
+  const type = TYPE_INTERNE[corps.type];
+  if (!chargeValide(type, interne.contenu ?? null)) {
+    return fail('Invalid contacts or location object.', 422, CODE.REQUETE_INVALIDE);
   }
 
   const destinataire = await prisma.user.findFirst({
-    where: { OR: [{ publicNumber: corps.destinataire }, { mobile: corps.destinataire }] },
+    where: { OR: [{ publicNumber: corps.to }, { mobile: corps.to }] },
     select: { id: true, publicNumber: true },
   });
 
   if (!destinataire) {
     return fail(
-      `Aucun compte Alanya pour le numéro ${corps.destinataire}.`,
+      `No Alanya account for number ${corps.to}.`,
       404,
       CODE.DESTINATAIRE_INTROUVABLE,
     );
@@ -183,7 +255,7 @@ async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<Response
   // conversation « Moi », que personne ne lit.
   if (destinataire.id === cle.userId) {
     return fail(
-      "Le destinataire est le numéro de l'enseigne elle-même.",
+      "The recipient is the sender's own number.",
       422,
       CODE.REQUETE_INVALIDE,
     );
@@ -200,23 +272,27 @@ async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<Response
    */
   const conversation = await findOrCreateDirectConversation(cle.userId, destinataire.id);
 
-  const contenu =
-    corps.options?.length && corps.texte
-      ? composerTexteAvecOptions(corps.texte, corps.options)
-      : corps.texte;
+  // `document.filename` : le nom que verra le destinataire. Seulement sur un
+  // fichier de cette enseigne (le contrôle de possession suit, dans creerMessage).
+  if (interne.nomFichier && interne.mediaIds?.[0]) {
+    await prisma.mediaFile.updateMany({
+      where: { id: interne.mediaIds[0], ownerId: cle.userId },
+      data: { filename: interne.nomFichier },
+    });
+  }
 
   const envoi = await creerMessage({
     convId: conversation.id,
     expediteurId: cle.userId,
-    type: corps.type,
-    content: contenu,
-    mediaIds: corps.mediaIds,
+    type,
+    content: interne.contenu,
+    mediaIds: interne.mediaIds,
   });
 
   if (!envoi.ok) {
     if (envoi.motif === 'MEDIA_ETRANGER') {
       return fail(
-        'Un des médias est inconnu ou n\'a pas été téléversé par cette clé.',
+        'Unknown media, or media not uploaded with this API key.',
         403,
         CODE.MEDIA_INTERDIT,
       );
@@ -231,7 +307,7 @@ async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<Response
      */
     if (envoi.motif === 'CONTENU_TROP_LONG') {
       return fail(
-        'Charge trop longue : un message CONTACT ou LOCATION ne peut pas dépasser 500 caractères.',
+        'Contacts or location object too long (500 characters at most).',
         422,
         CODE.REQUETE_INVALIDE,
       );
@@ -242,14 +318,14 @@ async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<Response
      * par laquelle on pouvait écrire à quelqu'un qui vous a bloqué.
      */
     if (envoi.motif === 'BLOQUE') {
-      return fail('Destinataire non joignable.', 403, CODE.DESTINATAIRE_BLOQUE);
+      return fail('Recipient unreachable.', 403, CODE.DESTINATAIRE_BLOQUE);
     }
     /*
      * Les autres refus (compte officiel, etc.) étaient tous rendus comme un
      * blocage, ce qui envoyait l'appelant sur une fausse piste. Le motif est
      * désormais dit tel quel.
      */
-    return fail(`Message refusé (${envoi.motif}).`, 409, CODE.ENVOI_REFUSE);
+    return fail(`Message refused (${envoi.motif}).`, 409, CODE.ENVOI_REFUSE);
   }
 
   const message = envoi.message;
@@ -260,7 +336,7 @@ async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<Response
     const { sendPushToUser } = await import('@/../push.mjs');
     await sendPushToUser(prisma, destinataire.id, {
       title: 'Nouveau message Alanya',
-      body: corps.texte ?? '',
+      body: corps.type === 'text' || corps.type === 'interactive' ? (interne.contenu ?? '') : '',
       data: { convId: conversation.id, messageId: message.id, type: 'chat_message' },
     });
   } catch {
@@ -279,19 +355,17 @@ async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<Response
 
   void notifierStatutMessage(cle.developerId, message.id, statut, destinataire.publicNumber);
 
+  /*
+   * La réponse de Meta : le contact tel que demandé et son identifiant, puis le
+   * message. Comme chez Meta, elle dit que le message est accepté ; la suite
+   * arrive par le webhook.
+   */
   return ok(
     {
-      id: message.id,
-      statut,
-      destinataire: destinataire.publicNumber,
-      conversationId: conversation.id,
-      type: message.type,
-      medias: message.media.map((f) => ({ id: f.id, url: `/api/media/${f.id}` })),
-      // Rendues telles qu'envoyées : l'appelant retrouve ainsi les libellés
-      // exacts qu'il devra reconnaître dans la réponse de l'utilisateur.
-      ...(corps.options?.length ? { options: corps.options } : {}),
-      envoyeA: message.createdAt.toISOString(),
+      messaging_product: PRODUIT,
+      contacts: [{ input: corps.to, alanya_id: destinataire.publicNumber }],
+      messages: [{ id: message.id, message_status: statut === 'sent' ? 'accepted' : statut }],
     },
-    201,
+    200,
   );
 }

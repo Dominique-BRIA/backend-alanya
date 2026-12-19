@@ -49,7 +49,7 @@ async function televerser(req: NextRequest, cle: CleAuthentifiee): Promise<Respo
     form = await req.formData();
   } catch {
     return fail(
-      'Corps attendu en multipart/form-data, avec un champ « file ».',
+      'Expected a multipart/form-data body with a "file" field.',
       400,
       CODE.REQUETE_INVALIDE,
     );
@@ -57,17 +57,17 @@ async function televerser(req: NextRequest, cle: CleAuthentifiee): Promise<Respo
 
   const fichier = form.get('file');
   if (!(fichier instanceof File)) {
-    return fail('Champ « file » manquant.', 400, CODE.REQUETE_INVALIDE);
+    return fail('Missing "file" field.', 400, CODE.REQUETE_INVALIDE);
   }
 
   if (!isAllowedMime(fichier.type)) {
-    return fail(`Type de fichier non autorisé : ${fichier.type}`, 415, CODE.MEDIA_TYPE_REFUSE);
+    return fail(`File type not allowed: ${fichier.type}`, 415, CODE.MEDIA_TYPE_REFUSE);
   }
 
   const maxOctets = env.media.maxSizeMb * 1024 * 1024;
   if (fichier.size > maxOctets) {
     return fail(
-      `Fichier trop volumineux (maximum ${env.media.maxSizeMb} Mo).`,
+      `File too large (${env.media.maxSizeMb} MB at most).`,
       413,
       CODE.MEDIA_TROP_VOLUMINEUX,
     );
@@ -85,10 +85,12 @@ async function televerser(req: NextRequest, cle: CleAuthentifiee): Promise<Respo
     ({ relativeUrl } = await saveBuffer(octets, fichier.name, fichier.type));
   } catch (erreur) {
     console.error('[v1 media] échec du stockage :', erreur);
-    return fail('Échec du téléversement du fichier.', 502, CODE.STOCKAGE_INDISPONIBLE);
+    return fail('File upload failed.', 502, CODE.STOCKAGE_INDISPONIBLE);
   }
 
-  const dureeBrute = form.get('durationMs');
+  // `messaging_product` et `type` (le type MIME), envoyés comme chez Meta,
+  // sont acceptés : le type est lu sur le fichier lui-même.
+  const dureeBrute = form.get('duration_ms');
   const dureeMs = dureeBrute ? Number(dureeBrute) : null;
 
   const media = await prisma.mediaFile.create({
@@ -104,17 +106,6 @@ async function televerser(req: NextRequest, cle: CleAuthentifiee): Promise<Respo
     },
   });
 
-  return ok(
-    {
-      id: media.id,
-      // URL proxyfiée, jamais l'URL de stockage : c'est elle qui porte le
-      // contrôle d'accès, quel que soit le backend derrière.
-      url: `/api/media/${media.id}`,
-      nomFichier: media.filename,
-      typeMime: media.mimeType,
-      octets: media.sizeBytes,
-      dureeMs: media.durationMs,
-    },
-    201,
-  );
+  // Comme chez Meta : l'identifiant seul, à passer dans le message.
+  return ok({ id: media.id }, 200);
 }

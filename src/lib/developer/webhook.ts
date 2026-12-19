@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import type { StatutMessage } from "./api-contract";
+import { PRODUIT, type StatutMessage } from "./api-contract";
 import { verifierUrlWebhook } from "./url-webhook";
 
 /** Au-delà, l'envoi est abandonné : nous n'attendons pas un récepteur muet. */
@@ -84,17 +84,42 @@ export async function notifierStatutMessage(
 
     if (!webhook || !webhook.url) return;
 
+    /*
+     * 🔴 L'ENVELOPPE DE META (19/12/2026, décision du user) : objet → entrée
+     * (l'enseigne) → changement (`field: "messages"`) → valeur → statuts. Les
+     * horodatages sont, comme chez Meta, des secondes Unix en chaîne.
+     */
+    const enseigne = await prisma.developerAccount.findUnique({
+      where: { id: developerId },
+      select: { userId: true, user: { select: { publicNumber: true } } },
+    });
     const charge = {
-      evenement: "message.statut",
-      // ISO-8601 et non un horodatage Unix en SECONDES comme le faisait le
-      // format précédent : la seconde est trop grossière pour ordonner deux
-      // statuts d'un même message, et une chaîne ISO se lit sans conversion.
-      emisA: new Date().toISOString(),
-      donnees: {
-        messageId,
-        statut,
-        destinataire: numeroDestinataire,
-      },
+      object: "alanya_business_account",
+      entry: [
+        {
+          id: developerId,
+          changes: [
+            {
+              field: "messages",
+              value: {
+                messaging_product: PRODUIT,
+                metadata: {
+                  display_phone_number: enseigne?.user.publicNumber ?? null,
+                  phone_number_id: enseigne?.userId ?? null,
+                },
+                statuses: [
+                  {
+                    id: messageId,
+                    status: statut,
+                    timestamp: String(Math.floor(Date.now() / 1000)),
+                    recipient_id: numeroDestinataire,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
     };
 
     /*
