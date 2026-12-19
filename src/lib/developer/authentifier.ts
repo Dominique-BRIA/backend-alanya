@@ -131,6 +131,38 @@ export async function routeV1(
 }
 
 /**
+ * LE TESTEUR DE LA CONSOLE (19/12/2026, demande du user : « comme Meta ») : la
+ * même requête, au nom d'une enseigne de la personne connectée, SANS clé.
+ *
+ * L'appelant a déjà vérifié la session et que l'enseigne est la sienne. On
+ * applique ici le reste du préambule : un plafond (par enseigne et par route),
+ * la journalisation (préfixe « console », pour distinguer ces essais des
+ * appels des clés) et le filet d'erreur.
+ */
+export async function routeConsole(
+  enseigne: { id: string; userId: string },
+  options: { chemin: string; plafondParMinute: number },
+  traitement: (cle: CleAuthentifiee) => Promise<Response>,
+): Promise<Response> {
+  const debut = Date.now();
+  const cle: CleAuthentifiee = { developerId: enseigne.id, userId: enseigne.userId, prefixe: "console" };
+  const plafond = await rateLimit(`v1:console:${enseigne.id}:${options.chemin}`, options.plafondParMinute, 60_000);
+  if (!plafond.allowed) {
+    void journaliser(cle, options.chemin, "POST", STATUT_TROP_DE_REQUETES, Date.now() - debut);
+    return tropDeRequetes(plafond.retryAfterSec);
+  }
+  let reponse: Response;
+  try {
+    reponse = await traitement(cle);
+  } catch (erreur) {
+    console.error(`[console ${options.chemin}]`, erreur);
+    reponse = fail("Internal server error.", 500, CODE.ERREUR_INTERNE);
+  }
+  void journaliser(cle, options.chemin, "POST", reponse.status, Date.now() - debut);
+  return reponse;
+}
+
+/**
  * Le 429, avec son `Retry-After`.
  *
  * L'en-tête est ce qui distingue un refus exploitable d'un refus qui se devine :
