@@ -1,4 +1,4 @@
-# État des trois serveurs — mis à jour le 10/12/2026
+# État des trois serveurs — mis à jour le 19/12/2026
 
 > **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
 > `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
@@ -11,7 +11,7 @@
 |---|---|---|
 | **Backend** | `ssh ubuntu@54.38.47.211` — `NodeJsServer` | API (**6 instances**), temps réel, console, **l'application web**, nginx, SearXNG, **Redis** (depuis le 08/12) |
 | **Base** | `ssh ubuntu@ns3017353.ip-149-202-81.eu` **depuis le poste de Dominique** (le backend n'a pas de clé vers elle) — `ServerDB` | PostgreSQL 18, PgBouncer (Redis y est **arrêté** depuis le 08/12) |
-| **Ancien VPS** | `ssh ubuntu@141.95.170.46` | **Relais pur** vers le backend, rien d'autre |
+| **Ancien VPS** | `ssh ubuntu@141.95.170.46` | Relais vers le backend, **et sa propre copie du site** pour `web.alanya.cloud` (depuis le 12/12, voir plus bas) |
 
 Le backend est du matériel physique (`systemd-detect-virt` → `none`) : Xeon E-2236, 6 cœurs /
 12 fils, 31 Gio, 2 × 3,6 To en RAID 1 sain.
@@ -321,3 +321,25 @@ done
   passe par là, et le contrôle n'existait que dans le temps réel. L'appareil est lu par la
   session (`sid`), jamais par ce que dit le client. **Le temps réel doit être redémarré.**
 - `GET /api/conversations/:id/verrou` (pour le téléphone) et `reservable` dans la liste.
+
+## Le 19/12 — API développeur à la forme de Meta, testeur dans la console
+
+- ⚠️ **Le site a DEUX copies à déployer.** `alanyavox.com` est servi par le backend
+  (54.38.47.211, `~/alanyavox/app`). `web.alanya.cloud`, l'adresse de l'équipe depuis le
+  12/12, est servi par l'**ancien VPS** (141.95.170.46) depuis **sa propre copie**
+  `~/alanyavox/app` (clone de STAGE-WEB, branche main, nginx `web-alanya-cloud`, posé par le
+  collègue). Déployer le site = `git pull --ff-only && npm run build` **sur les deux**. Le nom
+  du fichier JS diffère d'une copie à l'autre : c'est normal, le numéro de build est la minute.
+- **API v1 à la forme de l'API WhatsApp Cloud de Meta** (50ef9be) : champs en anglais
+  (`to`, `type`, `text.body`, `interactive`, `messaging_product: "alanya"`…), erreurs en
+  anglais, webhook dans l'enveloppe de Meta. Aucune migration.
+- **Testeur dans la console développeur** (8d4b598, site 5a103cf) : nouvelle route
+  `POST /api/developer/essai` (session de la console, pas de clé ; le propriétaire de
+  l'enseigne seulement ; 60 essais par minute ; inscrits au journal avec le préfixe
+  `console`). Les traitements des routes v1 sont passés dans `src/lib/developer/v1/`, les
+  `route.ts` ne font plus que les appeler. Aucune migration, temps réel non concerné.
+- L'espace développeur du site prend le thème Blanc (clair) ou Noir (sombre), avec leur
+  motif.
+- Contrôles après mise en service : `POST /api/developer/essai` sans connexion → 401 JSON ;
+  `POST /api/v1/messages` sans clé → `API_KEY_MISSING` en anglais ; santé OK ; fichiers de la
+  racine en image/audio/JSON ; 6 instances + temps réel + console en ligne.
