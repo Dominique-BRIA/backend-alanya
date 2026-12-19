@@ -1,5 +1,6 @@
 import { routeAdmin } from "@/lib/gestion/session";
 import { okAdmin } from "@/lib/gestion/reponses";
+import { auteur } from "@/lib/gestion/outils";
 import { creerPublicite, listerPublicites } from "@/lib/gestion/publicites";
 
 /**
@@ -14,5 +15,5 @@ import { creerPublicite, listerPublicites } from "@/lib/gestion/publicites";
 export const GET = routeAdmin("broadcasts.read", async () => okAdmin({ publicites: await listerPublicites() }));
 
 export const POST = routeAdmin("broadcasts.send", async (req, session) =>
-  okAdmin(await creerPublicite(await req.json().catch(() => null), session), 201),
+  okAdmin(await creerPublicite(await req.json().catch(() => null), auteur(session)), 201),
 );

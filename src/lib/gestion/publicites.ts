@@ -3,8 +3,6 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ErreurAdmin } from "@/lib/gestion/reponses";
 import { lireCriteres } from "@/lib/gestion/diffusions";
-import { auteur } from "@/lib/gestion/outils";
-import { type SessionAdmin } from "@/lib/gestion/session";
 import { publicUrl } from "@/modules/media/b2-public";
 
 /**
@@ -150,10 +148,18 @@ export async function listerPublicites() {
   });
 }
 
-export async function creerPublicite(brut: unknown, session: SessionAdmin) {
+/**
+ * ⚠️ L'AUTEUR ARRIVE EN TEXTE, et non comme une session.
+ *
+ * Deux consoles écrivent ici : la nôtre, qui a une `SessionAdmin`, et
+ * `alanyaCenter`, qui relaie avec une clé de service et n'en a pas. Prendre
+ * une session obligerait à en fabriquer une fausse pour la seconde — et une
+ * fausse session finit toujours par servir à autoriser quelque chose.
+ */
+export async function creerPublicite(brut: unknown, parQui: string) {
   const donnees = lirePublicite(brut);
   const p = await prisma.publicite.create({
-    data: { ...donnees, criteres: donnees.criteres ?? undefined, creePar: auteur(session) },
+    data: { ...donnees, criteres: donnees.criteres ?? undefined, creePar: parQui.slice(0, 64) },
   });
   return presenterPublicite(p);
 }

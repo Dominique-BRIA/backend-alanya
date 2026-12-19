@@ -26,6 +26,23 @@ export const env = {
   /// Sans barre finale : les chemins qu'on lui accole commencent par « / ».
   publicBaseUrl: optional("PUBLIC_BASE_URL", "https://alanyavox.com").replace(/\/+$/, ""),
 
+  /**
+   * LE SECRET QUI LAISSE UNE AUTRE CONSOLE DÉPOSER LE MÉDIA D'UNE PUBLICITÉ
+   * (19/12/2026). Lu par `POST /api/service/publicites/media`.
+   *
+   * 🔴 VIDE PAR DÉFAUT, ET LA ROUTE REFUSE TOUT TANT QU'IL L'EST. Un secret
+   * absent ne doit JAMAIS valoir « pas de contrôle » : ce serait une porte
+   * ouverte sur notre seau ouvert, le jour où quelqu'un déploie sans poser la
+   * variable. Mieux vaut une fonctionnalité qui ne marche pas qu'un dépôt
+   * anonyme.
+   *
+   * Pourquoi un secret plutôt que les identifiants R2 chez l'autre console :
+   * la convention de nommage du seau n'existe qu'ici. Partagée, elle existerait
+   * en deux endroits, et le jour où l'une change, les médias de l'autre
+   * deviennent introuvables.
+   */
+  cleServicePublicites: optional("CLE_SERVICE_PUBLICITES"),
+
   /// Origine publique de l'APPLICATION WEB — et non du serveur.
   ///
   /// 🔴 ELLES ONT DIVERGÉ LE 12/12/2026. Jusque-là un seul domaine servait les

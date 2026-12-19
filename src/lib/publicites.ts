@@ -110,6 +110,22 @@ async function compteVise(userId: string, brut: Prisma.JsonValue): Promise<boole
 }
 
 /**
+ * DEUX COMPTAGES POUR LA MÊME PERSONNE NE PEUVENT PAS SE SUIVRE DE PLUS PRÈS
+ * QUE ÇA.
+ *
+ * 🔴 CE CHIFFRE EST UNE FACTURE. N'importe quel compte connecté peut appeler
+ * `POST /api/app/publicites/:id/vue` en boucle : sans garde, il gonflerait les
+ * affichages d'un annonceur — ou les clics, ce qui coûte encore plus cher — et
+ * personne ne s'en apercevrait avant la facturation.
+ *
+ * Cinq secondes laissent passer une personne qui ouvre une douzaine de
+ * conversations par minute, ce qui est déjà vif, et arrêtent net une boucle.
+ * Le seuil est volontairement bas : mieux vaut compter un affichage de trop
+ * que d'en perdre un vrai, puisque c'est ce que l'annonceur a payé.
+ */
+const ANTI_BOUCLE_MS = 5_000;
+
+/**
  * Une vue de plus, et un clic si on en signale un.
  *
  * `nombre` monte à chaque affichage et non une fois par personne : un
@@ -117,12 +133,32 @@ async function compteVise(userId: string, brut: Prisma.JsonValue): Promise<boole
  * touchées, c'est le nombre de LIGNES — les deux chiffres sont là.
  */
 export async function marquerVue(publiciteId: bigint, userId: string, clic = false): Promise<void> {
-  await prisma.publiciteVue.upsert({
-    where: { publiciteId_userId: { publiciteId, userId } },
-    create: { publiciteId, userId, nombre: clic ? 0 : 1, clics: clic ? 1 : 0 },
-    update: {
-      vueLe: new Date(),
-      ...(clic ? { clics: { increment: 1 } } : { nombre: { increment: 1 } }),
+  const maintenant = new Date();
+  const increment = clic ? { clics: { increment: 1 } } : { nombre: { increment: 1 } };
+
+  /*
+   * ⚠️ `updateMany` AVEC LA CONDITION DE TEMPS, et non un `upsert` précédé
+   * d'une lecture. Lire puis écrire laisse une fenêtre entre les deux : deux
+   * requêtes simultanées liraient la même date ancienne et compteraient toutes
+   * les deux. Ici la condition est DANS l'écriture, donc évaluée par la base.
+   */
+  const touche = await prisma.publiciteVue.updateMany({
+    where: {
+      publiciteId,
+      userId,
+      vueLe: { lt: new Date(maintenant.getTime() - ANTI_BOUCLE_MS) },
     },
+    data: { vueLe: maintenant, ...increment },
   });
+  if (touche.count > 0) return;
+
+  /*
+   * Zéro ligne touchée veut dire l'une de deux choses : la personne n'avait
+   * jamais vu cette publicité, ou elle vient de la voir il y a moins de cinq
+   * secondes. La création tranche — elle échoue sur la clé primaire dans le
+   * second cas, et ce refus EST la réponse : on ne compte pas.
+   */
+  await prisma.publiciteVue
+    .create({ data: { publiciteId, userId, nombre: clic ? 0 : 1, clics: clic ? 1 : 0 } })
+    .catch(() => undefined);
 }
