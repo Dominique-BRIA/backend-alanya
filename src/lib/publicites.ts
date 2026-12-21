@@ -73,7 +73,7 @@ export async function publicitesPour(
   });
 
   const retenues: PubliciteServie[] = [];
-  for (const p of candidates) {
+  for (const p of melangerAEgalite(candidates)) {
     if (retenues.length >= MAX_PUBLICITES) break;
     if (p.criteres && !(await compteVise(userId, p.criteres))) continue;
     /*
@@ -95,6 +95,41 @@ export async function publicitesPour(
     });
   }
   return retenues;
+}
+
+/**
+ * À PRIORITÉ ÉGALE, L'ORDRE EST TIRÉ AU SORT (21/12/2026).
+ *
+ * 🔴 SANS CELA, UNE PUBLICITÉ EN AFFAMAIT UNE AUTRE. Le tri de la base départage
+ * les ex æquo par date de création : la plus récente passait donc TOUJOURS en
+ * premier, pour tout le monde et à chaque fois. Si elle est réglée sur
+ * « à chaque conversation », elle ne laisse jamais la main — et la seconde,
+ * vendue au même prix et pour la même période, n'aurait jamais été affichée une
+ * seule fois. L'annonceur aurait payé pour rien, et le relevé le lui aurait
+ * montré.
+ *
+ * Le tirage se fait par PERSONNE et par appel, non une fois pour toutes : sur
+ * l'ensemble des comptes, deux publicités de même priorité se partagent les
+ * affichages à parts égales. C'est ce qu'on peut promettre à deux annonceurs
+ * qui ont payé la même chose.
+ *
+ * La priorité, elle, est respectée à la lettre : seuls les ex æquo sont mêlés,
+ * jamais un rang avec un autre.
+ */
+function melangerAEgalite<T extends { priorite: number }>(liste: T[]): T[] {
+  const sortie = [...liste];
+  let debut = 0;
+  while (debut < sortie.length) {
+    let fin = debut + 1;
+    while (fin < sortie.length && sortie[fin].priorite === sortie[debut].priorite) fin += 1;
+    // Fisher-Yates sur la tranche [debut, fin) : chaque ordre est aussi probable.
+    for (let i = fin - 1; i > debut; i -= 1) {
+      const j = debut + Math.floor(Math.random() * (i - debut + 1));
+      [sortie[i], sortie[j]] = [sortie[j], sortie[i]];
+    }
+    debut = fin;
+  }
+  return sortie;
 }
 
 /** Le compte répond-il aux critères (ceux des annonces) ? Critères illisibles : non. */
