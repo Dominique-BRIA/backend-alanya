@@ -10,7 +10,13 @@ import { withAuth } from "@/lib/auth-context";
  * n'affiche pas l'état réel, le statut est absent »).
  *
  *   - `statusMsg` : son message de statut (la « bio ») ;
+ *   - `pays`      : son pays, s'il en a renseigné un (22/12/2026) ;
  *   - `bloque`    : je l'ai bloquée.
+ *
+ * ⚠️ LE PAYS PART AVEC SON CODE ISO, pas seulement son libellé. C'est lui qui
+ * permet au client de l'écrire dans les neuf langues sans qu'on stocke neuf
+ * traductions (`Intl.DisplayNames`, voir `i18n/pays.ts`). Le libellé reste le
+ * repli : certains pays n'ont pas encore de code en base.
  *
  * ⚠️ JAMAIS « ELLE M'A BLOQUÉ » : ce serait le lui révéler.
  *
@@ -34,7 +40,10 @@ export const GET = withAuth(
         select: { id: true },
       }),
       prisma.contact.findFirst({ where: { userId, contactId: autreId }, select: { id: true } }),
-      prisma.user.findUnique({ where: { id: autreId }, select: { statusMsg: true } }),
+      prisma.user.findUnique({
+        where: { id: autreId },
+        select: { statusMsg: true, pays: { select: { libelle: true, iso2: true } } },
+      }),
       prisma.blocked.findFirst({
         where: { alanyaID: userId, idCallerBlock: autreId },
         select: { idBlock: true },
@@ -44,6 +53,7 @@ export const GET = withAuth(
 
     return ok({
       statusMsg: autre.statusMsg ?? null,
+      pays: autre.pays ? { libelle: autre.pays.libelle, iso2: autre.pays.iso2 } : null,
       bloque: blocage !== null,
     });
   },
