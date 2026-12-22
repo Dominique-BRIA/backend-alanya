@@ -38,14 +38,26 @@ export interface PubliciteServie {
   /** 0 = tant que la conversation reste ouverte. */
   dureeSecondes: number;
   frequence: "par_session" | "chaque_ouverture";
+  /**
+   * LE RANG. Envoyée depuis le 22/12/2026 : le client fait tourner les
+   * publicités d'un MÊME rang entre elles, et ne descend au rang suivant que
+   * lorsque le précédent est épuisé. Sans ce chiffre il ne saurait pas où
+   * s'arrête un rang et où commence le suivant.
+   */
+  priorite: number;
 }
 
 /**
- * Quelques-unes, pas une seule : le client écarte celles qu'il a déjà montrées
- * dans cette session, et il lui en faut encore une à afficher. Cinq suffisent
- * — au-delà, c'est l'encart qui tourne en boucle, pas le choix qui manque.
+ * Toute la file, et non une seule : depuis le 22/12/2026 le client les fait
+ * passer CHACUNE SON TOUR, rang par rang. Lui en envoyer une poignée
+ * reviendrait à décider ici, et au hasard de l'ordre, lesquelles ne seraient
+ * jamais vues — alors qu'elles ont été payées.
+ *
+ * Dix est un garde-fou contre une console qui en activerait cent, pas un
+ * choix éditorial : au-delà, personne ne reste assez longtemps dans une
+ * conversation pour en voir la onzième.
  */
-const MAX_PUBLICITES = 5;
+const MAX_PUBLICITES = 10;
 
 export async function publicitesPour(
   userId: string,
@@ -73,7 +85,7 @@ export async function publicitesPour(
   });
 
   const retenues: PubliciteServie[] = [];
-  for (const p of melangerAEgalite(candidates)) {
+  for (const p of candidates) {
     if (retenues.length >= MAX_PUBLICITES) break;
     if (p.criteres && !(await compteVise(userId, p.criteres))) continue;
     /*
@@ -92,45 +104,23 @@ export async function publicitesPour(
       lien: p.lien,
       dureeSecondes: Math.max(0, p.dureeSecondes),
       frequence: p.frequence === "chaque_ouverture" ? "chaque_ouverture" : "par_session",
+      priorite: p.priorite,
     });
   }
   return retenues;
 }
 
-/**
- * À PRIORITÉ ÉGALE, L'ORDRE EST TIRÉ AU SORT (21/12/2026).
+/*
+ * 🔴 PLUS DE TIRAGE AU SORT À PRIORITÉ ÉGALE (retiré le 22/12/2026).
  *
- * 🔴 SANS CELA, UNE PUBLICITÉ EN AFFAMAIT UNE AUTRE. Le tri de la base départage
- * les ex æquo par date de création : la plus récente passait donc TOUJOURS en
- * premier, pour tout le monde et à chaque fois. Si elle est réglée sur
- * « à chaque conversation », elle ne laisse jamais la main — et la seconde,
- * vendue au même prix et pour la même période, n'aurait jamais été affichée une
- * seule fois. L'annonceur aurait payé pour rien, et le relevé le lui aurait
- * montré.
+ * Il avait été posé la veille pour empêcher une publicité d'en affamer une
+ * autre. Le client fait désormais mieux : il les fait TOUTES passer, chacune
+ * son tour, dans l'ordre que donne cette requête. La famine n'est plus
+ * possible, et l'ordre redevient celui que la console promet — le rang
+ * d'abord, puis la plus récente.
  *
- * Le tirage se fait par PERSONNE et par appel, non une fois pour toutes : sur
- * l'ensemble des comptes, deux publicités de même priorité se partagent les
- * affichages à parts égales. C'est ce qu'on peut promettre à deux annonceurs
- * qui ont payé la même chose.
- *
- * La priorité, elle, est respectée à la lettre : seuls les ex æquo sont mêlés,
- * jamais un rang avec un autre.
+ * Mêler les ex æquo contredirait cette promesse pour rien.
  */
-function melangerAEgalite<T extends { priorite: number }>(liste: T[]): T[] {
-  const sortie = [...liste];
-  let debut = 0;
-  while (debut < sortie.length) {
-    let fin = debut + 1;
-    while (fin < sortie.length && sortie[fin].priorite === sortie[debut].priorite) fin += 1;
-    // Fisher-Yates sur la tranche [debut, fin) : chaque ordre est aussi probable.
-    for (let i = fin - 1; i > debut; i -= 1) {
-      const j = debut + Math.floor(Math.random() * (i - debut + 1));
-      [sortie[i], sortie[j]] = [sortie[j], sortie[i]];
-    }
-    debut = fin;
-  }
-  return sortie;
-}
 
 /** Le compte répond-il aux critères (ceux des annonces) ? Critères illisibles : non. */
 async function compteVise(userId: string, brut: Prisma.JsonValue): Promise<boolean> {
