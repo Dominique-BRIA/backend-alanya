@@ -364,6 +364,13 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   pages `/u/` `/i/` `/g/` et accueil, valeurs par défaut ; site : serveur par défaut ;
   mobile : hôte des liens `web.alanya.cloud`, l'ancien hôte reste ACCEPTÉ et déclaré dans le
   manifeste pour les liens déjà partagés).
-- ⚠️ Tant que le serveur, le site et un nouvel APK ne sont pas déployés, les liens fabriqués
-  restent en alanyavox.com : **ne pas couper alanyavox.com avant**. Les pages légales en
+- **DÉPLOYÉ le 23/12 vers 12 h 15** : serveur f80f81d (sauvegarde
+  `alanya-20261223-121152.sql.gz` ; migration `2026-12_enseignes_validation.sql` appliquée,
+  les 2 enseignes existantes actives et marquées annoncées), site 3d67e88 sur les DEUX copies,
+  console dc2fbec (page Enseignes). Contrôlé : inscription avec la case « J'accepte » sur les
+  deux copies, page `/u/` avec « Continuer sur le web » vers web.alanya.cloud et `intent://`
+  sur web.alanya.cloud, `assetlinks.json` en JSON sur les trois domaines, API v1 sans clé →
+  `API_KEY_MISSING`, `/gestion/login` 200, santé OK.
+- ⚠️ Il reste le NOUVEL APK (le mobile fabrique encore des liens alanyavox.com jusqu'à sa
+  mise à jour) : **ne pas couper alanyavox.com avant** que les téléphones l'aient. Les pages légales en
   base citent aussi `alanyavox.com/suppression-compte` : à recoller depuis la console.
