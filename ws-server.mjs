@@ -4847,6 +4847,15 @@ async function handleMeetingJoin(ws, msg) {
     }));
   }
 
+  // Les caméras déjà ouvertes, pour lui seul (23/12/2026) : il sait qui il
+  // peut voir, et s'il reste une place pour la sienne.
+  ws.send(JSON.stringify({
+    type: "meeting_cameras",
+    meetingId,
+    userIds: [...(camerasReunion.get(meetingId) ?? [])].filter((id) => id !== ws.userId),
+    max: CAMERAS_MAX_REUNION,
+  }));
+
   sendToMeeting(meetingId, {
     type: "meeting_user_joined",
     meetingId,
@@ -4865,6 +4874,7 @@ async function handleMeetingLeave(ws, msg) {
   // auteur est encore affiche — sinon les autres gardent un plein ecran qui
   // n'appartient plus a personne.
   arretePartageEcran(meetingId, ws.userId);
+  eteintCamera(meetingId, ws.userId);
 
   const room = meetingRooms.get(meetingId);
   if (room) {
@@ -5224,6 +5234,104 @@ async function handleMeetingMute(ws, msg) {
     toUserId,
     media,
   });
+  // Sa place de caméra se libère tout de suite, sans attendre que son
+  // application le confirme (une application ancienne ne le dirait jamais).
+  if (media === "video") eteintCamera(meetingId, toUserId);
+}
+
+/**
+ * L'ORGANISATEUR COUPE TOUS LES MICROS, OU TOUTES LES CAMÉRAS (23/12/2026,
+ * demande du user). Même règle que `meeting_mute` : couper n'est pas
+ * verrouiller, chacun peut se rallumer, et seul l'organisateur relu en base
+ * peut le faire. La salle reçoit un `meeting_mute` par personne visée : c'est
+ * le verbe que toutes les applications, même anciennes, savent déjà appliquer.
+ * L'organisateur ne se coupe pas lui-même.
+ */
+async function handleMeetingMuteAll(ws, msg) {
+  const { meetingId } = msg;
+  const media = msg.media === "audio" || msg.media === "video" ? msg.media : null;
+  if (!meetingId || !media) return;
+  const room = meetingRooms.get(meetingId);
+  if (!room || !room.has(ws.userId)) return;
+  const meeting = await prisma.meeting.findUnique({
+    where: { idMeeting: meetingId },
+    select: { idOrganiser: true },
+  });
+  if (!meeting || meeting.idOrganiser !== ws.userId) return;
+  const salle = meetingRooms.get(meetingId);
+  if (!salle || !salle.has(ws.userId)) return;
+  for (const toUserId of [...salle.keys()]) {
+    if (toUserId === ws.userId) continue;
+    sendToMeeting(meetingId, {
+      type: "meeting_mute",
+      meetingId,
+      fromUserId: ws.userId,
+      toUserId,
+      media,
+      tous: true,
+    });
+    if (media === "video") eteintCamera(meetingId, toUserId);
+  }
+}
+
+/**
+ * QUATRE CAMÉRAS OUVERTES AU PLUS DANS UNE RÉUNION (23/12/2026, demande du
+ * user). On entre caméra coupée ; pour l'allumer, l'application DEMANDE une
+ * place (`meeting_camera`, allumee: true) et n'ouvre sa caméra qu'à l'écho du
+ * serveur. Salle pleine : `meeting_camera_refusee`, avec `organisateur` pour
+ * que l'organisateur soit invité à couper d'abord la caméra d'un participant.
+ *
+ * Le serveur tient la liste en mémoire, comme les partages d'écran : une
+ * place se rend à l'arrêt demandé, au départ, à la socket qui tombe, à
+ * l'exclusion et quand l'organisateur coupe la caméra de quelqu'un.
+ */
+const camerasReunion = new Map(); // meetingId → Set(userId)
+const CAMERAS_MAX_REUNION = 4;
+
+function eteintCamera(meetingId, userId) {
+  const ouvertes = camerasReunion.get(meetingId);
+  if (!ouvertes || !ouvertes.delete(userId)) return;
+  if (ouvertes.size === 0) camerasReunion.delete(meetingId);
+  sendToMeeting(meetingId, { type: "meeting_camera", meetingId, userId, allumee: false });
+}
+
+async function handleMeetingCamera(ws, msg) {
+  const { meetingId } = msg;
+  if (!meetingId) return;
+  const room = meetingRooms.get(meetingId);
+  if (!room || !room.has(ws.userId)) return;
+  if (msg.allumee !== true) {
+    eteintCamera(meetingId, ws.userId);
+    return;
+  }
+  // ⚠️ AUCUN `await` ENTRE LE COMPTE ET LA RÉSERVATION : deux demandes
+  // simultanées ne doivent pas prendre la même dernière place.
+  let ouvertes = camerasReunion.get(meetingId);
+  if (ouvertes?.has(ws.userId)) {
+    ws.send(JSON.stringify({ type: "meeting_camera", meetingId, userId: ws.userId, allumee: true }));
+    return;
+  }
+  if (ouvertes && ouvertes.size >= CAMERAS_MAX_REUNION) {
+    const pleine = [...ouvertes];
+    const meeting = await prisma.meeting.findUnique({
+      where: { idMeeting: meetingId },
+      select: { idOrganiser: true },
+    });
+    ws.send(JSON.stringify({
+      type: "meeting_camera_refusee",
+      meetingId,
+      max: CAMERAS_MAX_REUNION,
+      ouvertes: pleine,
+      organisateur: meeting?.idOrganiser === ws.userId,
+    }));
+    return;
+  }
+  if (!ouvertes) {
+    ouvertes = new Set();
+    camerasReunion.set(meetingId, ouvertes);
+  }
+  ouvertes.add(ws.userId);
+  sendToMeeting(meetingId, { type: "meeting_camera", meetingId, userId: ws.userId, allumee: true });
 }
 
 /// Combien de temps avant le début d'une réunion part le rappel.
@@ -5935,6 +6043,7 @@ async function pontTraite(req, res) {
       salleK.delete(cible);
       if (salleK.size === 0) meetingRooms.delete(salle);
       arretePartageEcran(salle, cible);
+      eteintCamera(salle, cible);
       sendToMeeting(salle, { type: "meeting_user_left", meetingId: salle, userId: cible });
     }
   }
@@ -5950,6 +6059,7 @@ async function pontTraite(req, res) {
     // l'entree qui part — et sans annoncer chaque arret, puisqu'il n'y a plus
     // personne dans la salle pour l'entendre.
     partagesEcran.delete(salle);
+    camerasReunion.delete(salle);
   }
 
   pontRepond(res, 200, { ok: true, servies, nommees });
@@ -6320,6 +6430,8 @@ wss.on("connection", (ws, req) => {
       else if (msg.type === "meeting_hand") await handleMeetingHand(ws, msg);
       else if (msg.type === "meeting_screen") await handleMeetingScreen(ws, msg);
       else if (msg.type === "meeting_mute") await handleMeetingMute(ws, msg);
+      else if (msg.type === "meeting_mute_all") await handleMeetingMuteAll(ws, msg);
+      else if (msg.type === "meeting_camera") await handleMeetingCamera(ws, msg);
     } catch (e) {
       console.error("[ws] erreur de traitement:", e);
       ws.send(JSON.stringify({ type: "error", message: "Erreur serveur", tempId: msg?.tempId }));
@@ -6347,6 +6459,7 @@ wss.on("connection", (ws, req) => {
         // l'arret du partage part donc d'ici, avant l'annonce du depart, comme
         // dans le depart annonce.
         arretePartageEcran(meetingId, userId);
+        eteintCamera(meetingId, userId);
         room.delete(userId);
         if (room.size === 0) meetingRooms.delete(meetingId);
         // LA PLACE DOIT SE LIBERER EN BASE AUSSI, et pas seulement dans la Map.
