@@ -53,7 +53,9 @@ export const cles = {
   /// vue « toutes entreprises », qui n'est celle d'aucun pays.
   annuaireTypes: (idPays) => `${PREFIXE}annuaire:types:${idPays ?? "tous"}`,
   /// Les pays où il existe au moins une entreprise. Ne dépend d'aucun lecteur.
-  annuairePays: () => `${PREFIXE}annuaire:pays`,
+  // « v2 » : la liste porte le code ISO depuis le 23/12/2026 ; l'ancienne,
+  // encore en cache, n'en avait pas.
+  annuairePays: () => `${PREFIXE}annuaire:pays:v2`,
 };
 
 /** Durées de vie, en secondes. */

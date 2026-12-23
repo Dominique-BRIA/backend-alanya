@@ -185,12 +185,12 @@ export async function entreprisesDuType(idTypeCompany: number, idPaysUtilisateur
  * sont désactivées ne doit pas être proposé.
  */
 export async function paysAvecEntreprises(): Promise<
-  { idPays: number; libelle: string }[]
+  { idPays: number; libelle: string; iso2: string | null }[]
 > {
   return lireOuCharger(cles.annuairePays(), DUREES.annuaire, paysDepuisLaBase);
 }
 
-async function paysDepuisLaBase(): Promise<{ idPays: number; libelle: string }[]> {
+async function paysDepuisLaBase(): Promise<{ idPays: number; libelle: string; iso2: string | null }[]> {
   const groupes = await prisma.company.groupBy({
     by: ["idPays"],
     where: { ...ACTIVE, idPays: { not: null } },
@@ -203,7 +203,8 @@ async function paysDepuisLaBase(): Promise<{ idPays: number; libelle: string }[]
 
   return prisma.pays.findMany({
     where: { idPays: { in: ids }, isDelete: false },
-    select: { idPays: true, libelle: true },
+    // `iso2` : le drapeau devant le nom du pays dans le filtre (23/12/2026).
+    select: { idPays: true, libelle: true, iso2: true },
     orderBy: { libelle: "asc" },
   });
 }
