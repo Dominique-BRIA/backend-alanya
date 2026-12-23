@@ -374,3 +374,21 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
 - ⚠️ Il reste le NOUVEL APK (le mobile fabrique encore des liens alanyavox.com jusqu'à sa
   mise à jour) : **ne pas couper alanyavox.com avant** que les téléphones l'aient. Les pages légales en
   base citent aussi `alanyavox.com/suppression-compte` : à recoller depuis la console.
+
+## Le 23/12 au soir — appels et réunions
+
+- **DÉPLOYÉ le 23/12 vers 14 h 40 (UTC)** : serveur `ae8e815` (sauvegarde
+  `alanya-20261223-143924.sql.gz`, aucune migration) : réinvitation dans un appel
+  (identifiant d'invitation), trois personnes au plus dans un appel ordinaire (`CALL_FULL`,
+  `placesMax` dans `/api/calls` et `/accept`), réunions : quatre caméras au plus
+  (`meeting_camera`, `meeting_cameras`, `meeting_camera_refusee`, tenu en mémoire par
+  `ws-server.mjs`) et `meeting_mute_all` pour l'organisateur.
+- Site `e062594` sur les DEUX copies (réunion repliée dans la fenêtre flottante pour
+  naviguer, vignettes de tous les présents, commandes dans une carte, « Accéder » dans la
+  liste des réunions). Contrôlé : santé OK, `assetlinks.json` en JSON, le nouveau code servi
+  par web.alanya.cloud et alanyavox.com.
+- Le journal d'erreurs de `alanya-ws` contenait des `P2023` (« Error creating UUID ») venant
+  de `handleCallRejoin` : le site envoyait une reprise d'appel avec `meeting_<n>` à chaque
+  reconnexion pendant une réunion. Corrigé côté site (`e062594`) ; l'erreur était attrapée et
+  sans effet.
+
