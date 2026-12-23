@@ -402,3 +402,14 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   `ws-server.mjs`, se rétablissent en dix secondes après une coupure ou un redémarrage.
 - Les refus de réception du relais se lisent dans le journal de l'API : `[SFU] réception
   refusée (piste) : code`. Le client redemande de lui-même.
+
+## Le 23/12, 17 h 41 (UTC) — partage d'écran et nouveaux venus
+
+- **DÉPLOYÉ** : serveur `494d998` (sauvegarde `alanya-20261223-174145.sql.gz`, aucune
+  migration), site `42c33d3` sur les DEUX copies. Mobile `ebe903c` (APK n°825).
+- Partager son écran coupe les caméras de tous et le partage d'un autre ; quatre places au
+  plus, caméras et écran compris (`placesPrises`, `meeting_screen_stop`).
+- Un nouveau venu ne voyait que les photos : une vidéo qui ne part plus est refusée par le
+  relais à ceux qui entrent (`not_found_track_error`). L'application de celui qui diffuse s'en
+  aperçoit, se répare, et la raison se lit dans le journal de `alanya-ws` :
+  `[réunion] <n> image muette <compte> : camera ended…`.
