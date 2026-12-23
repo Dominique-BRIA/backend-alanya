@@ -4763,6 +4763,10 @@ async function handleMeetingJoin(ws, msg) {
   // Celui qui est DEJA dans la salle n'est jamais refuse : une reconnexion, ou
   // un second appareil du meme compte, remplace son entree sans rien ajouter au
   // maillage. Le refuser mettrait dehors quelqu'un qui n'etait pas parti.
+  //
+  // La socket a pu se fermer pendant les requêtes ci-dessus : son `close` est
+  // déjà passé, rien ne la retirerait plus — un fantôme garderait la place.
+  if (ws.readyState !== ws.OPEN) return;
   const salle = meetingRooms.get(meetingId);
   const dejaDansLaSalle = salle !== undefined && salle.has(ws.userId);
   const presents = salle ? salle.size : 0;
@@ -5295,11 +5299,70 @@ function eteintCamera(meetingId, userId) {
   sendToMeeting(meetingId, { type: "meeting_camera", meetingId, userId, allumee: false });
 }
 
+/**
+ * L'ÉTAT DE LA SALLE, VÉRIFIÉ TOUTES LES DIX SECONDES (23/12/2026).
+ *
+ * Présence, caméras et partages ne vivent qu'ici, en mémoire, et ne se
+ * disaient que par des événements : une trame perdue sur un réseau qui coupe,
+ * ou ce processus qui redémarre, et les écrans divergeaient jusqu'à ce que
+ * chacun sorte et revienne. L'application dit ce qu'elle fait (`camera`,
+ * `partage` ; absent = « je ne me prononce pas »), on corrige ce qu'on avait
+ * oublié, et on lui rend l'état complet (`meeting_etat`).
+ *
+ * `dedans: false` : elle n'est pas (ou plus) dans la salle, à elle de refaire
+ * `meeting_join`, qui revérifie son droit d'entrer. Un AUTRE appareil du même
+ * compte tient la place : on lui rend l'état sans rien changer.
+ */
+function handleMeetingSync(ws, msg) {
+  const { meetingId } = msg;
+  if (!meetingId) return;
+  const room = meetingRooms.get(meetingId);
+  const place = room?.get(ws.userId);
+  if (!place || (place !== ws && place.readyState !== place.OPEN)) {
+    ws.send(JSON.stringify({ type: "meeting_etat", meetingId, dedans: false }));
+    return;
+  }
+  let cameraRefusee = false;
+  if (place === ws) {
+    if (msg.camera === true && !camerasReunion.get(meetingId)?.has(ws.userId)) {
+      const ouvertes = camerasReunion.get(meetingId) ?? new Set();
+      if (ouvertes.size >= CAMERAS_MAX_REUNION) cameraRefusee = true;
+      else {
+        ouvertes.add(ws.userId);
+        camerasReunion.set(meetingId, ouvertes);
+        // Pas à lui-même : sa caméra est déjà ouverte, et cet écho la
+        // rallumerait si l'organisateur vient de la couper.
+        sendToMeeting(meetingId, { type: "meeting_camera", meetingId, userId: ws.userId, allumee: true }, ws.userId);
+      }
+    } else if (msg.camera === false) eteintCamera(meetingId, ws.userId);
+
+    if (msg.partage === true && !partagesEcran.get(meetingId)?.has(ws.userId)) {
+      if (!partagesEcran.has(meetingId)) partagesEcran.set(meetingId, new Set());
+      partagesEcran.get(meetingId).add(ws.userId);
+      sendToMeeting(meetingId, { type: "meeting_screen", meetingId, fromUserId: ws.userId, partage: true });
+    } else if (msg.partage === false) arretePartageEcran(meetingId, ws.userId);
+  }
+  ws.send(JSON.stringify({
+    type: "meeting_etat",
+    meetingId,
+    dedans: true,
+    presents: [...room.keys()],
+    cameras: [...(camerasReunion.get(meetingId) ?? [])],
+    partages: [...(partagesEcran.get(meetingId) ?? [])],
+    max: CAMERAS_MAX_REUNION,
+    cameraRefusee,
+  }));
+}
+
 async function handleMeetingCamera(ws, msg) {
   const { meetingId } = msg;
   if (!meetingId) return;
   const room = meetingRooms.get(meetingId);
-  if (!room || !room.has(ws.userId)) return;
+  if (!room || !room.has(ws.userId)) {
+    // Ignorée, la demande laissait le bouton « en attente » pour toujours.
+    ws.send(JSON.stringify({ type: "meeting_etat", meetingId, dedans: false }));
+    return;
+  }
   if (msg.allumee !== true) {
     eteintCamera(meetingId, ws.userId);
     return;
@@ -6432,6 +6495,7 @@ wss.on("connection", (ws, req) => {
       else if (msg.type === "meeting_mute") await handleMeetingMute(ws, msg);
       else if (msg.type === "meeting_mute_all") await handleMeetingMuteAll(ws, msg);
       else if (msg.type === "meeting_camera") await handleMeetingCamera(ws, msg);
+      else if (msg.type === "meeting_sync") handleMeetingSync(ws, msg);
     } catch (e) {
       console.error("[ws] erreur de traitement:", e);
       ws.send(JSON.stringify({ type: "error", message: "Erreur serveur", tempId: msg?.tempId }));
@@ -6454,7 +6518,13 @@ wss.on("connection", (ws, req) => {
     // qu'il revienne les rendre. Une deconnexion n'est pas une fin de prise en
     // charge.
     for (const [meetingId, room] of meetingRooms) {
-      if (room.has(userId)) {
+      // 🐛 SEULEMENT SI C'EST CETTE SOCKET QUI TIENT LA PLACE (23/12/2026).
+      // `room.has(userId)` sortait la personne de la réunion dès que N'IMPORTE
+      // QUELLE connexion de son compte se fermait : un onglet oublié, ou surtout
+      // l'ANCIENNE socket d'un réseau qui coupe et revient, fermée par le
+      // battement de cœur jusqu'à 20 s après l'arrivée de la nouvelle. Elle
+      // perdait sa caméra et son partage d'écran en étant toujours là.
+      if (room.get(userId) === ws) {
         // Un onglet ferme au milieu d'une presentation ne previent personne :
         // l'arret du partage part donc d'ici, avant l'annonce du depart, comme
         // dans le depart annonce.

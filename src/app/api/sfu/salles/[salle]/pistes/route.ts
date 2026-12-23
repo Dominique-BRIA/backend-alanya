@@ -20,11 +20,11 @@ export const GET = withAuth(async (_req: NextRequest, userId: string, ctx) => {
     orderBy: { creeLe: "desc" },
   });
   const vus = new Set<string>();
-  const pistes: { userId: string; nom: string; genre: "audio" | "video" }[] = [];
+  const pistes: { userId: string; nom: string; genre: "audio" | "video"; depuis: number }[] = [];
   for (const s of sessions) {
     if (vus.has(s.userId)) continue;
     vus.add(s.userId);
-    for (const p of pistesStockees(s.pistes)) pistes.push({ userId: s.userId, nom: p.nom, genre: p.genre });
+    for (const p of pistesStockees(s.pistes)) pistes.push({ userId: s.userId, nom: p.nom, genre: p.genre, depuis: s.creeLe.getTime() });
   }
   return ok({ pistes });
 });

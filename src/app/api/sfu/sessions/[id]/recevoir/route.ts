@@ -51,11 +51,14 @@ export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
     aDemander.map((d) => ({ sessionId: d.sessionId, nom: d.nom })),
   );
   const auteurDeSession = new Map(aDemander.map((d) => [d.sessionId, d.userId]));
+  // `depuis` : l'ouverture de la session d'où vient la piste. Le client la
+  // compare à celle de la salle pour voir qu'un participant s'est reconnecté.
+  const ouvertureDeSession = new Map(sessions.map((s) => [s.sessionId, s.creeLe.getTime()]));
   return ok({
     offre: r.offre,
     pistes: r.pistes
       .filter((p) => !p.erreur && p.mid)
-      .map((p) => ({ mid: p.mid, userId: auteurDeSession.get(p.sessionId) ?? "", nom: p.nom }))
+      .map((p) => ({ mid: p.mid, userId: auteurDeSession.get(p.sessionId) ?? "", nom: p.nom, depuis: ouvertureDeSession.get(p.sessionId) ?? null }))
       .filter((p) => p.userId),
   });
 });

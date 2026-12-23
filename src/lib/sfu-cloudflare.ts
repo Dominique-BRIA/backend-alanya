@@ -134,6 +134,13 @@ export async function recevoirPistes(
   const r = await appeler("POST", `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
     tracks: pistes.map((p) => ({ location: "remote", sessionId: p.sessionId, trackName: p.nom })),
   });
+  // Un refus PAR PISTE arrive dans une réponse 200 : il passait inaperçu, et le
+  // participant restait sans image ni voix sans que rien ne le dise (23/12/2026).
+  for (const t of r.tracks ?? []) {
+    if (t.errorCode) {
+      console.warn(`[SFU] réception refusée (${t.trackName ?? "?"}) : ${t.errorCode} ${t.errorDescription ?? ""}`);
+    }
+  }
   return {
     offre: r.requiresImmediateRenegotiation && r.sessionDescription ? r.sessionDescription : null,
     pistes: (r.tracks ?? []).map((t) => ({
