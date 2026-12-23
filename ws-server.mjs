@@ -11,7 +11,7 @@ import { parse } from "node:url";
 import http from "node:http";
 import path from "node:path";
 import fs from "node:fs";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { isPushEnabled, pushIncomingCall, pushNewMessage, pushCallCancelled, pushCallMissed, pushMeetingReminder } from "./push.mjs";
 import { accueilPourAppelant } from "./src/lib/repondeur.mjs";
 // Mêmes règles de libellé que l'API HTTP — voir l'en-tête de ce fichier pour la
@@ -755,7 +755,7 @@ async function fermeAppelsPerimes() {
       await diffuseAppelTermine(id, participants);
       if (isPushEnabled()) {
         for (const uid of participants) {
-          pushCallCancelled(prisma, { recipientId: uid, callId: id }).catch(() => {});
+          pushCallCancelled(prisma, { recipientId: uid, callId: id, invitationId: invitationDe(id, uid)?.id }).catch(() => {});
         }
       }
     }
@@ -836,7 +836,7 @@ async function clotureAppelsDeLUtilisateur(userId, statuts = ["RINGING", "ONGOIN
       if (isPushEnabled()) {
         for (const uid of participants) {
           if (uid === userId) continue;
-          pushCallCancelled(prisma, { recipientId: uid, callId: appel.id }).catch(() => {});
+          pushCallCancelled(prisma, { recipientId: uid, callId: appel.id, invitationId: invitationDe(appel.id, uid)?.id }).catch(() => {});
         }
       }
       console.log(`[ws] Appel ${appel.id} clos : socket de ${userId} fermée`);
@@ -4134,10 +4134,28 @@ async function handleCallState(ws, msg) {
     if (termine || pourMoiSeul) {
       for (const uid of ids) {
         if (pourMoiSeul && uid !== ws.userId) continue;
-        await pushCallCancelled(prisma, { recipientId: uid, callId });
+        await pushCallCancelled(prisma, {
+          recipientId: uid,
+          callId,
+          invitationId: invitationDe(callId, uid)?.id,
+        });
       }
     }
   }
+}
+
+/**
+ * LES INVITATIONS EN COURS, par appel et par invité (23/12/2026) :
+ * `${callId}:${userId}` → { id, t }. L'identifiant part dans la sonnerie de
+ * l'invité et dans ses annulations ; le téléphone s'en sert pour distinguer
+ * une NOUVELLE invitation d'une notification en retard de l'ancienne. `t` dit
+ * si une invitation sans réponse sonne encore.
+ */
+const invitationsAppel = new Map();
+const INVITATION_SONNE_MS = 45_000;
+
+function invitationDe(callId, userId) {
+  return invitationsAppel.get(`${callId}:${userId}`) ?? null;
 }
 
 // Invite un nouvel utilisateur dans un appel EN COURS (transfert / ajout groupe).
@@ -4160,7 +4178,26 @@ async function handleCallInvite(ws, msg) {
     ws.send(JSON.stringify({ type: "call_invite_result", ok: false, reason: "NOT_FOUND", publicNumber }));
     return;
   }
-  if (invitee.id === ws.userId || ids.includes(invitee.id)) {
+  /*
+   * 🐛 « DÉJÀ DANS L'APPEL » COMPTAIT AUSSI CEUX QUI EN ÉTAIENT SORTIS (signalé
+   * par le user le 23/12/2026 : A appelle B, invite C, C raccroche — réinviter
+   * C ne le faisait plus sonner). `ids` liste tous ceux qui ont un jour été
+   * dans l'appel. Ne compte désormais que celui qui y est ENCORE : entré et
+   * pas reparti, ou invité il y a moins de 45 s et qui sonne encore. Celui qui
+   * a raccroché, refusé ou laissé sonner sans répondre peut être réinvité.
+   */
+  const ligneInvite = await prisma.callParticipant.findUnique({
+    where: { callId_userId: { callId, userId: invitee.id } },
+    select: { joinedAt: true, leftAt: true },
+  });
+  const invitationPrecedente = invitationDe(callId, invitee.id);
+  const sonneEncore =
+    invitationPrecedente !== null && Date.now() - invitationPrecedente.t < INVITATION_SONNE_MS;
+  const encorePresent =
+    ligneInvite !== null &&
+    ligneInvite.leftAt === null &&
+    (ligneInvite.joinedAt !== null || sonneEncore);
+  if (invitee.id === ws.userId || encorePresent) {
     ws.send(JSON.stringify({ type: "call_invite_result", ok: false, reason: "ALREADY_IN", publicNumber }));
     return;
   }
@@ -4178,12 +4215,25 @@ async function handleCallInvite(ws, msg) {
     return;
   }
 
-  // Ajoute l'invité aux participants (pas encore "joined").
+  // Ajoute l'invité aux participants (pas encore "joined"). Réinvité : il
+  // repart de zéro, comme s'il n'était jamais entré.
   await prisma.callParticipant.upsert({
     where: { callId_userId: { callId, userId: invitee.id } },
-    update: { leftAt: null },
+    update: { leftAt: null, joinedAt: null },
     create: { callId, userId: invitee.id, joinedAt: null },
   });
+
+  // Une NOUVELLE invitation : son propre identifiant, et l'oubli d'un refus
+  // précédent — sans quoi le refus de cette nouvelle invitation, pris pour un
+  // doublon, ne serait annoncé à personne (`refusDejaDiffuse`, 5 minutes).
+  const invitationId = randomUUID();
+  invitationsAppel.set(`${callId}:${invitee.id}`, { id: invitationId, t: Date.now() });
+  refusDiffuses.delete(`${callId}:${invitee.id}`);
+  if (invitationsAppel.size > 2000) {
+    for (const [k, v] of invitationsAppel) {
+      if (Date.now() - v.t > 6 * 3600_000) invitationsAppel.delete(k);
+    }
+  }
 
   // Fait sonner l'invité (même charge utile que handleCallRing).
   const inviter = await prisma.user.findUnique({ where: { id: ws.userId } });
@@ -4216,6 +4266,7 @@ async function handleCallInvite(ws, msg) {
     groupName,
     memberCount: memberCount + 1,
     moteur: call.moteur === "sfu" ? "sfu" : "mesh",
+    invitationId,
   };
   if (!sendTo(invitee.id, chargeInvite)) {
     bufferPendingCall(invitee.id, chargeInvite);
@@ -4232,6 +4283,7 @@ async function handleCallInvite(ws, msg) {
       isGroup: true,
       groupName,
       moteur: call.moteur === "sfu" ? "sfu" : "mesh",
+      invitationId,
     });
   }
 

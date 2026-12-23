@@ -331,6 +331,10 @@ export async function pushIncomingCall(prisma, {
   groupName,
   callerAvatarUrl,
   moteur,
+  // L'invitation dans un appel EN COURS (23/12/2026) : chaque invitation a son
+  // identifiant, pour qu'une nouvelle invitation de la même personne dans le
+  // même appel sonne, alors que le téléphone a noté cet appel « terminé ».
+  invitationId,
 }) {
   if (!isPushEnabled()) return;
   callerName = (await nomDonnePar(prisma, recipientId, callerId)) ?? callerName;
@@ -367,6 +371,7 @@ export async function pushIncomingCall(prisma, {
       // `sfu` pour un appel de groupe en SFU (07/11/2026), `mesh` sinon.
       moteur: moteur === "sfu" ? "sfu" : "mesh",
       isGroup: String(Boolean(isGroup)),
+      invitationId: invitationId ?? "",
       title,
       body,
       // Horodatage d'ÉMISSION. Le TTL empêche FCM de garder le message trop
@@ -578,7 +583,7 @@ export async function pushCallMissed(prisma, { recipientId, callId, convId, call
   });
 }
 
-export async function pushCallCancelled(prisma, { recipientId, callId }) {
+export async function pushCallCancelled(prisma, { recipientId, callId, invitationId }) {
   if (!isPushEnabled()) return;
   await sendPushToUser(prisma, recipientId, {
     title: "",
@@ -587,6 +592,7 @@ export async function pushCallCancelled(prisma, { recipientId, callId }) {
     // Plus long que l'appel : une annulation doit toujours survivre à ce
     // qu'elle éteint, sinon la notification d'appel reste affichée.
     ttlMs: TTL_ANNULATION_MS,
-    data: { type: "call_cancelled", callId: callId ?? "" },
+    // `invitationId` : l'annulation vise aussi CETTE invitation (23/12/2026).
+    data: { type: "call_cancelled", callId: callId ?? "", invitationId: invitationId ?? "" },
   });
 }
