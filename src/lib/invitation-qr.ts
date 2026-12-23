@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { env } from "@/lib/env";
 
 /**
  * LES INVITATIONS À USAGE UNIQUE (QR code partageable, 15 minutes).
@@ -41,9 +42,12 @@ export function nouveauJeton(): string {
   return randomBytes(16).toString("base64url");
 }
 
-/** Même hôte que les QR de profil et que le manifeste Android. */
+/**
+ * Même hôte que les QR de profil et que le manifeste Android : le SITE
+ * (web.alanya.cloud depuis le 23/12/2026 ; alanyavox.com peut être abandonné).
+ */
 export function lienInvitation(jeton: string): string {
-  return `https://alanyavox.com/i/${jeton}`;
+  return `${env.webBaseUrl}/i/${jeton}`;
 }
 
 export type EtatInvitation = "valide" | "expiree" | "utilisee";

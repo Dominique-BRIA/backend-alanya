@@ -23,13 +23,19 @@ import styles from "./page-lien.module.css";
  */
 
 const PAQUET_ANDROID = "com.alanya237.work";
-const WEB = "/webapp/";
+// L'accueil du site, à la racine depuis le 05/12/2026 (plus sous /webapp/).
+const WEB = "/";
 
-/** Le lien `intent://` qui ouvre le même chemin dans l'application Android. */
+/**
+ * Le lien `intent://` qui ouvre le même chemin dans l'application Android.
+ * L'hôte est celui de l'ORIGINE (web.alanya.cloud), plus écrit en dur : il
+ * doit être l'un de ceux que déclare le manifeste Android.
+ */
 function lienIntent(chemin: string, origine: string, web: string): string {
   const repli = encodeURIComponent(`${origine}${web}`);
+  const hote = new URL(origine).host;
   return (
-    `intent://alanyavox.com${chemin}#Intent;scheme=https;` +
+    `intent://${hote}${chemin}#Intent;scheme=https;` +
     `package=${PAQUET_ANDROID};S.browser_fallback_url=${repli};end`
   );
 }
@@ -70,7 +76,7 @@ export function PageLien(props: {
           )}
           <a
             className={props.android ? styles.secondaire : styles.principal}
-            href={web}
+            href={`${props.origine}${web}`}
           >
             Continuer sur le web
           </a>

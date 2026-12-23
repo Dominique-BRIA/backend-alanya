@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { MEMBRE_ACTIF, donneesRetour } from "@/lib/appartenance.mjs";
 import { invaliderConversation } from "@/lib/cache-redis.mjs";
@@ -49,9 +50,12 @@ export function nouveauCodeLien(): string {
   return randomBytes(16).toString("base64url");
 }
 
-/** Même hôte que les QR de profil et que le manifeste Android. */
+/**
+ * Même hôte que les QR de profil et que le manifeste Android : le SITE
+ * (web.alanya.cloud depuis le 23/12/2026 ; alanyavox.com peut être abandonné).
+ */
 export function lienGroupe(code: string): string {
-  return `https://alanyavox.com/g/${code}`;
+  return `${env.webBaseUrl}/g/${code}`;
 }
 
 type ParticipantDroits = { userId: string; role: string; estMembre?: boolean };

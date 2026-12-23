@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { env } from "@/lib/env";
 import styles from "./accueil.module.css";
 
 /**
@@ -22,7 +23,10 @@ import styles from "./accueil.module.css";
  * user (18/11/2026).
  */
 
-const ORIGINE = "https://alanyavox.com";
+// Le site (web.alanya.cloud) ; l'image de l'aperçu vient du serveur
+// (23/12/2026 : alanyavox.com peut être abandonné, et cette page n'est plus
+// servie que par api.alanya.cloud, où les chemins /webapp/ n'existent pas).
+const ORIGINE = env.webBaseUrl;
 const TITRE = "Alanya Work — messagerie, appels et réunions";
 const DESCRIPTION =
   "Discutez, appelez et réunissez-vous, sur votre téléphone comme sur votre ordinateur.";
@@ -33,7 +37,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: TITRE,
     description: DESCRIPTION,
-    images: [`${ORIGINE}/logo-alanya.png`],
+    images: [`${env.publicBaseUrl}/logo-alanya.png`],
     siteName: "Alanya Work",
   },
 };
@@ -97,7 +101,7 @@ export default function Accueil() {
             Messagerie, appels audio et vidéo, groupes et réunions, sur votre
             téléphone comme sur votre ordinateur.
           </p>
-          <a className={styles.bouton} href="/webapp/">
+          <a className={styles.bouton} href={`${ORIGINE}/`}>
             Ouvrir Alanya Work sur le web
           </a>
           <p className={styles.note}>
@@ -123,9 +127,9 @@ export default function Accueil() {
 
       <footer className={styles.pied}>
         <nav className={styles.liens} aria-label="Informations légales">
-          <a href="/webapp/confidentialite">Politique de confidentialité</a>
-          <a href="/webapp/conditions">Conditions d&apos;utilisation</a>
-          <a href="/webapp/suppression-compte">Supprimer mon compte</a>
+          <a href={`${ORIGINE}/confidentialite`}>Politique de confidentialité</a>
+          <a href={`${ORIGINE}/conditions`}>Conditions d&apos;utilisation</a>
+          <a href={`${ORIGINE}/suppression-compte`}>Supprimer mon compte</a>
         </nav>
         <p>© Alanya Work</p>
       </footer>

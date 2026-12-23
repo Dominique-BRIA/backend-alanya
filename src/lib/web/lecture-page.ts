@@ -30,7 +30,7 @@ const DELAI_MS = 12_000;
 const MAX_OCTETS = 3 * 1024 * 1024;
 const MAX_REDIRECTIONS = 4;
 export const MAX_CARACTERES = 12_000;
-const AGENT = "Mozilla/5.0 (compatible; AssistantAlanya/1.0; +https://alanyavox.com)";
+const AGENT = "Mozilla/5.0 (compatible; AssistantAlanya/1.0; +https://web.alanya.cloud)";
 
 export class LectureImpossible extends Error {}
 

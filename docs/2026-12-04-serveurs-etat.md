@@ -1,4 +1,4 @@
-# État des trois serveurs — mis à jour le 19/12/2026
+# État des trois serveurs — mis à jour le 23/12/2026
 
 > **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
 > `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
@@ -343,3 +343,27 @@ done
 - Contrôles après mise en service : `POST /api/developer/essai` sans connexion → 401 JSON ;
   `POST /api/v1/messages` sans clé → `API_KEY_MISSING` en anglais ; santé OK ; fichiers de la
   racine en image/audio/JSON ; 6 instances + temps réel + console en ligne.
+
+## Le 23/12 — alanyavox.com peut être abandonné : web.alanya.cloud et api.alanya.cloud
+
+Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site est
+`web.alanya.cloud`, le serveur `api.alanya.cloud` (déjà les valeurs de `WEB_BASE_URL` et
+`PUBLIC_BASE_URL` en production).
+
+- **nginx de l'ancien VPS (`web-alanya-cloud`) relaie maintenant au serveur** ce que le site
+  n'a pas : `/u/`, `/i/`, `/_next/`, `/.well-known/assetlinks.json`, `/logo-alanya.png`,
+  `/logo-alanya-officiel.png`, `/apple-icon.png`. Le relais commun est dans
+  `/etc/nginx/snippets/relais-api-alanya.conf` (vers `https://api.alanya.cloud`, SNI). Copie
+  d'avant : `/etc/nginx/sites-available/web-alanya-cloud.avant-relais-20261223`.
+  **`/g/` n'est PAS relayé** : c'est la page « rejoindre un groupe » du site (le bouton
+  « Continuer sur le web » de la page `/g/` du serveur y mène, sans boucle).
+- Vérifié de l'extérieur : `assetlinks.json` en `application/json` avec l'empreinte F7:36:…:B6,
+  pages `/u/` et `/i/` avec leurs fichiers `/_next/`, logos en image, le site inchangé ; l'API
+  de Google (`assetlinks:check`) répond `linked: true` pour `web.alanya.cloud`.
+- Le code ne contient plus `alanyavox.com` en dur (serveur : liens de groupe et d'invitation,
+  pages `/u/` `/i/` `/g/` et accueil, valeurs par défaut ; site : serveur par défaut ;
+  mobile : hôte des liens `web.alanya.cloud`, l'ancien hôte reste ACCEPTÉ et déclaré dans le
+  manifeste pour les liens déjà partagés).
+- ⚠️ Tant que le serveur, le site et un nouvel APK ne sont pas déployés, les liens fabriqués
+  restent en alanyavox.com : **ne pas couper alanyavox.com avant**. Les pages légales en
+  base citent aussi `alanyavox.com/suppression-compte` : à recoller depuis la console.

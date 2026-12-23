@@ -24,7 +24,7 @@ export const env = {
   /// change, ou où les fichiers passent derrière un serveur dédié, c'est cette
   /// seule valeur qui bouge — aucune ligne à migrer.
   /// Sans barre finale : les chemins qu'on lui accole commencent par « / ».
-  publicBaseUrl: optional("PUBLIC_BASE_URL", "https://alanyavox.com").replace(/\/+$/, ""),
+  publicBaseUrl: optional("PUBLIC_BASE_URL", "https://api.alanya.cloud").replace(/\/+$/, ""),
 
   /**
    * LE SECRET QUI LAISSE UNE AUTRE CONSOLE DÉPOSER LE MÉDIA D'UNE PUBLICITÉ
@@ -55,12 +55,11 @@ export const env = {
   /// jour obligatoire — il aurait mené nulle part, sans erreur visible ailleurs
   /// que chez l'utilisateur bloqué.
   ///
-  /// Repli sur `publicBaseUrl` : une installation où les deux coïncident encore
-  /// (développement, ancien serveur) continue de fonctionner sans rien déclarer.
-  webBaseUrl: optional(
-    "WEB_BASE_URL",
-    optional("PUBLIC_BASE_URL", "https://alanyavox.com"),
-  ).replace(/\/+$/, ""),
+  /// Défaut : web.alanya.cloud, le domaine du site depuis décembre 2026 (et plus
+  /// un repli sur `publicBaseUrl` : les deux ne coïncident plus nulle part).
+  /// alanyavox.com peut être abandonné (23/12/2026) ; la production déclare de
+  /// toute façon `WEB_BASE_URL` et `PUBLIC_BASE_URL`.
+  webBaseUrl: optional("WEB_BASE_URL", "https://web.alanya.cloud").replace(/\/+$/, ""),
 
   jwt: {
     accessSecret: () => required("JWT_ACCESS_SECRET"),

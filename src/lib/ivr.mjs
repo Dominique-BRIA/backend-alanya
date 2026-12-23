@@ -134,7 +134,7 @@ function dossierSons() {
 }
 
 function urlPublique(fichier) {
-  const base = (process.env.PUBLIC_BASE_URL ?? "https://alanyavox.com").replace(/\/+$/, "");
+  const base = (process.env.PUBLIC_BASE_URL ?? "https://api.alanya.cloud").replace(/\/+$/, "");
   return `${base}/ivr/${fichier}`;
 }
 

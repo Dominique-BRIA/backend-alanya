@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { CODE_LIEN_REGEX } from "@/lib/groupe-adhesion";
+import { env } from "@/lib/env";
 import { PageLien } from "../../_liens/PageLien";
 
 /**
@@ -20,7 +21,10 @@ import { PageLien } from "../../_liens/PageLien";
  * « Continuer sur le web » ouvre la même invitation dans le client web.
  */
 
-const ORIGINE = "https://alanyavox.com";
+// Le SITE (web.alanya.cloud) : c'est sur lui que les liens sont partagés, et
+// son nginx relaie cette page jusqu'ici (23/12/2026 : alanyavox.com peut être
+// abandonné). Les images, elles, sont servies par le serveur.
+const ORIGINE = env.webBaseUrl;
 
 type Params = { params: Promise<{ code: string }> };
 
@@ -30,7 +34,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Invitation à un groupe Alanya Work",
     description: "Rejoindre un groupe sur Alanya Work.",
-    images: [`${ORIGINE}/logo-alanya.png`],
+    images: [`${env.publicBaseUrl}/logo-alanya.png`],
     siteName: "Alanya Work",
   },
 };
@@ -70,7 +74,9 @@ export default async function PageGroupe({ params }: Params) {
       chemin={`/g/${code}`}
       origine={ORIGINE}
       android={android}
-      web={`/webapp/g/${code}`}
+      // La page « rejoindre » du SITE, que son nginx ne relaie pas ici : pas de
+      // boucle (l'ancien `/webapp/g/` redirigeait vers cette même page).
+      web={`/g/${code}`}
     />
   );
 }

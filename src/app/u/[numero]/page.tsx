@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ALANYA_ID_REGEX } from "@/lib/validation";
 import { formatAlanyaId } from "@/lib/format-alanya-id.mjs";
+import { env } from "@/lib/env";
 import { PageLien } from "../../_liens/PageLien";
 
 /**
@@ -19,7 +20,10 @@ import { PageLien } from "../../_liens/PageLien";
  * existe — l'application, elle, le vérifie après connexion.
  */
 
-const ORIGINE = "https://alanyavox.com";
+// Le SITE (web.alanya.cloud) : c'est sur lui que les liens sont partagés, et
+// son nginx relaie cette page jusqu'ici (23/12/2026 : alanyavox.com peut être
+// abandonné). Les images, elles, sont servies par le serveur.
+const ORIGINE = env.webBaseUrl;
 
 type Params = { params: Promise<{ numero: string }> };
 
@@ -34,7 +38,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     openGraph: {
       title: titre,
       description: "Ouvrez la conversation dans Alanya Work.",
-      images: [`${ORIGINE}/logo-alanya.png`],
+      images: [`${env.publicBaseUrl}/logo-alanya.png`],
       siteName: "Alanya Work",
     },
   };
