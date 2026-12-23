@@ -5100,11 +5100,9 @@ async function handleMeetingHand(ws, msg) {
  * reponse du serveur et non sur sa seule foi, donc tout le monde voit le meme
  * etat au meme instant.
  *
- * DEUX PRESENTATEURS A LA FOIS SONT ACCEPTES. Refuser le second serait un
- * mensonge : sa piste d'ecran est deja partie chez les pairs au moment ou il
- * l'annonce, un refus ici ne la rappellerait pas et les autres verraient un
- * ecran presente comme une camera. Le serveur relaie donc les deux et le client
- * tranche ce qu'il met en grand.
+ * UN SEUL PRESENTATEUR A LA FOIS (23/12/2026) : le dernier qui partage remplace
+ * le precedent, dont l'application arrete elle-meme sa capture en recevant
+ * `meeting_screen_stop`. Les cameras se coupent aussi.
  */
 async function handleMeetingScreen(ws, msg) {
   const { meetingId } = msg;
@@ -5119,16 +5117,64 @@ async function handleMeetingScreen(ws, msg) {
     arretePartageEcran(meetingId, ws.userId);
     return;
   }
+  // Une présentation DÉJÀ en cours qui revient d'une coupure réseau : elle
+  // reprend sa place, sans recouper les caméras rallumées depuis.
+  if (msg.reprise === true) {
+    reprendPartage(ws, meetingId);
+    return;
+  }
+  if (partagesEcran.get(meetingId)?.has(ws.userId)) return;
 
+  /*
+   * UN PARTAGE COUPE TOUT LE MONDE (23/12/2026, demande du user) : l'écran de
+   * celui qui présentait, et toutes les caméras. Chacun peut rallumer la
+   * sienne ensuite, dans la limite des quatre places — l'écran en prend une.
+   * Il n'y a donc jamais deux présentateurs, et une place toujours libre.
+   */
+  for (const autre of [...(partagesEcran.get(meetingId) ?? [])]) {
+    arretePartageEcran(meetingId, autre);
+    demandeArretPartage(room.get(autre), meetingId, ws.userId);
+  }
+  for (const filme of [...(camerasReunion.get(meetingId) ?? [])]) {
+    if (filme !== ws.userId) {
+      sendToMeeting(meetingId, {
+        type: "meeting_mute",
+        meetingId,
+        fromUserId: ws.userId,
+        toUserId: filme,
+        media: "video",
+        raison: "partage",
+      });
+    }
+    coupeCamera(meetingId, filme);
+  }
+  ouvrePartage(meetingId, ws.userId);
+}
+
+function ouvrePartage(meetingId, userId) {
   if (!partagesEcran.has(meetingId)) partagesEcran.set(meetingId, new Set());
-  partagesEcran.get(meetingId).add(ws.userId);
+  partagesEcran.get(meetingId).add(userId);
+  sendToMeeting(meetingId, { type: "meeting_screen", meetingId, fromUserId: userId, partage: true });
+}
 
-  sendToMeeting(meetingId, {
-    type: "meeting_screen",
-    meetingId,
-    fromUserId: ws.userId,
-    partage: true,
-  });
+/** Dit à un présentateur que son partage s'arrête ([par] : qui l'a remplacé, ou nul). */
+function demandeArretPartage(ws, meetingId, par) {
+  if (ws?.readyState !== ws?.OPEN) return;
+  ws?.send(JSON.stringify({ type: "meeting_screen_stop", meetingId, fromUserId: par, max: CAMERAS_MAX_REUNION }));
+}
+
+/** Rend sa place à un partage en cours, sauf si un autre présente ou si c'est plein. */
+function reprendPartage(ws, meetingId) {
+  const partages = partagesEcran.get(meetingId);
+  if (partages?.has(ws.userId)) return;
+  const autre = partages ? [...partages][0] : null;
+  // Son écran remplace sa caméra : il n'occupe jamais deux places.
+  coupeCamera(meetingId, ws.userId);
+  if (autre || placesPrises(meetingId) >= CAMERAS_MAX_REUNION) {
+    demandeArretPartage(ws, meetingId, autre ?? null);
+    return;
+  }
+  ouvrePartage(meetingId, ws.userId);
 }
 
 /**
@@ -5240,7 +5286,7 @@ async function handleMeetingMute(ws, msg) {
   });
   // Sa place de caméra se libère tout de suite, sans attendre que son
   // application le confirme (une application ancienne ne le dirait jamais).
-  if (media === "video") eteintCamera(meetingId, toUserId);
+  if (media === "video") coupeCamera(meetingId, toUserId);
 }
 
 /**
@@ -5274,7 +5320,7 @@ async function handleMeetingMuteAll(ws, msg) {
       media,
       tous: true,
     });
-    if (media === "video") eteintCamera(meetingId, toUserId);
+    if (media === "video") coupeCamera(meetingId, toUserId);
   }
 }
 
@@ -5291,6 +5337,21 @@ async function handleMeetingMuteAll(ws, msg) {
  */
 const camerasReunion = new Map(); // meetingId → Set(userId)
 const CAMERAS_MAX_REUNION = 4;
+
+/// Caméras ET écran partagé : les quatre places comptent les deux (23/12/2026).
+function placesPrises(meetingId) {
+  return (camerasReunion.get(meetingId)?.size ?? 0) + (partagesEcran.get(meetingId)?.size ?? 0);
+}
+
+/// Un contrôle parti juste AVANT la coupure dit encore « ma caméra est
+/// ouverte » : on ne le croit pas pendant quelques secondes.
+const COUPURE_RECENTE_MS = 4000;
+
+function coupeCamera(meetingId, userId) {
+  const place = meetingRooms.get(meetingId)?.get(userId);
+  if (place) place.cameraCoupeeLe = Date.now();
+  eteintCamera(meetingId, userId);
+}
 
 function eteintCamera(meetingId, userId) {
   const ouvertes = camerasReunion.get(meetingId);
@@ -5326,7 +5387,9 @@ function handleMeetingSync(ws, msg) {
   if (place === ws) {
     if (msg.camera === true && !camerasReunion.get(meetingId)?.has(ws.userId)) {
       const ouvertes = camerasReunion.get(meetingId) ?? new Set();
-      if (ouvertes.size >= CAMERAS_MAX_REUNION) cameraRefusee = true;
+      if (Date.now() - (ws.cameraCoupeeLe ?? 0) < COUPURE_RECENTE_MS) {
+        // Elle vient d'être coupée : le prochain contrôle dira la vérité.
+      } else if (placesPrises(meetingId) >= CAMERAS_MAX_REUNION) cameraRefusee = true;
       else {
         ouvertes.add(ws.userId);
         camerasReunion.set(meetingId, ouvertes);
@@ -5336,11 +5399,8 @@ function handleMeetingSync(ws, msg) {
       }
     } else if (msg.camera === false) eteintCamera(meetingId, ws.userId);
 
-    if (msg.partage === true && !partagesEcran.get(meetingId)?.has(ws.userId)) {
-      if (!partagesEcran.has(meetingId)) partagesEcran.set(meetingId, new Set());
-      partagesEcran.get(meetingId).add(ws.userId);
-      sendToMeeting(meetingId, { type: "meeting_screen", meetingId, fromUserId: ws.userId, partage: true });
-    } else if (msg.partage === false) arretePartageEcran(meetingId, ws.userId);
+    if (msg.partage === true) reprendPartage(ws, meetingId);
+    else if (msg.partage === false) arretePartageEcran(meetingId, ws.userId);
   }
   ws.send(JSON.stringify({
     type: "meeting_etat",
@@ -5374,8 +5434,8 @@ async function handleMeetingCamera(ws, msg) {
     ws.send(JSON.stringify({ type: "meeting_camera", meetingId, userId: ws.userId, allumee: true }));
     return;
   }
-  if (ouvertes && ouvertes.size >= CAMERAS_MAX_REUNION) {
-    const pleine = [...ouvertes];
+  if (placesPrises(meetingId) >= CAMERAS_MAX_REUNION) {
+    const pleine = [...(ouvertes ?? [])];
     const meeting = await prisma.meeting.findUnique({
       where: { idMeeting: meetingId },
       select: { idOrganiser: true },
