@@ -5384,6 +5384,10 @@ function handleMeetingSync(ws, msg) {
     return;
   }
   let cameraRefusee = false;
+  // Son image ne partait plus : la raison, pour comprendre (23/12/2026).
+  if (typeof msg.diag === "string") {
+    console.warn(`[réunion] ${meetingId} image muette ${ws.userId.slice(0, 8)} : ${msg.diag.replace(/[^\w .=?-]/g, "").slice(0, 120)}`);
+  }
   if (place === ws) {
     if (msg.camera === true && !camerasReunion.get(meetingId)?.has(ws.userId)) {
       const ouvertes = camerasReunion.get(meetingId) ?? new Set();
