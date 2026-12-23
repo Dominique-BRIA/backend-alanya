@@ -392,3 +392,13 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   reconnexion pendant une réunion. Corrigé côté site (`e062594`) ; l'erreur était attrapée et
   sans effet.
 
+## Le 23/12, 16 h 10 (UTC) — réunions sur un réseau qui coupe
+
+- **DÉPLOYÉ** : serveur `2e3a2e5` (sauvegarde `alanya-20261223-161050.sql.gz`, aucune
+  migration), site `3f6c099` sur les DEUX copies. Mobile `c16d025`.
+- La fermeture de n'importe quelle socket d'un compte le sortait de sa réunion (caméra et
+  partage perdus) : seule la socket qui tient la place la libère désormais.
+- `meeting_sync` / `meeting_etat` : présence, caméras et partages, tenus en mémoire par
+  `ws-server.mjs`, se rétablissent en dix secondes après une coupure ou un redémarrage.
+- Les refus de réception du relais se lisent dans le journal de l'API : `[SFU] réception
+  refusée (piste) : code`. Le client redemande de lui-même.
