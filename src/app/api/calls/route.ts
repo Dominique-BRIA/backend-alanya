@@ -13,6 +13,7 @@ import {
 } from "@/lib/calls";
 import { nomAffichage } from "@/lib/display-name.mjs";
 import { ouvreUnStandard } from "@/lib/ivr.mjs";
+import { placesMaxPour } from "@/lib/places-appel.mjs";
 import { TYPE_COMPTE_ENSEIGNE } from "@/lib/developer/enseignes";
 import { avatarPublicUrl } from "@/lib/avatar";
 import { moteurPour } from "@/lib/reglages-appels";
@@ -255,6 +256,8 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
       callees,
       callerName: nomAffichage(call.initiator),
       moteur,
+      // Trois personnes au plus dans un appel ordinaire (23/12/2026).
+      placesMax: placesMaxPour(meta.isGroup),
     },
     201,
   );

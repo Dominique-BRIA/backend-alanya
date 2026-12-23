@@ -22,6 +22,7 @@ import {
   DELAI_SANS_REPONSE_MS,
 } from "./src/lib/call-labels.mjs";
 import { nomAffichage } from "./src/lib/display-name.mjs";
+import { placesMaxPour } from "./src/lib/places-appel.mjs";
 import { MEMBRE_ACTIF } from "./src/lib/appartenance.mjs";
 import { ADMINS_SEULS, enSourdinePour, refusAnnonce } from "./src/lib/groupe-droits.mjs";
 import { ecritureVersOfficiel, MESSAGE_REFUS_OFFICIEL, TYPE_COMPTE_OFFICIEL } from "./src/lib/compte-officiel.mjs";
@@ -4000,6 +4001,11 @@ async function handleCallState(ws, msg) {
   const ids = await callParticipantIds(callId);
   if (!ids.includes(ws.userId)) return;
   if ((state === "rejected" || state === "declined") && refusDejaDiffuse(callId, ws.userId)) return;
+  // Un invité qui refuse libère sa place tout de suite (et peut être réinvité).
+  if (state === "rejected" || state === "declined") {
+    const inv = invitationDe(callId, ws.userId);
+    if (inv) inv.refusee = true;
+  }
 
   /**
    * CENTRE D'APPELS — ce qui vient de l'AGENT ne se propage pas tel quel.
@@ -4158,6 +4164,40 @@ function invitationDe(callId, userId) {
   return invitationsAppel.get(`${callId}:${userId}`) ?? null;
 }
 
+/** L'invitation de cet invité sonne encore : ni refusée, ni expirée. */
+function invitationSonne(callId, userId) {
+  const inv = invitationDe(callId, userId);
+  return inv !== null && !inv.refusee && Date.now() - inv.t < INVITATION_SONNE_MS;
+}
+
+/**
+ * L'APPEL EST-IL COMPLET ? (23/12/2026, demande du user) Trois personnes au
+ * plus dans un appel lancé en tête-à-tête — voir `src/lib/places-appel.mjs`.
+ * Comptent : ceux qui sont dedans, et ceux qu'on fait encore sonner (le
+ * correspondant d'un appel pas encore décroché, un invité depuis moins de
+ * 45 s). Celui qui est sorti, a refusé ou n'a pas répondu ne compte plus.
+ */
+async function appelComplet(call) {
+  let estGroupe = false;
+  if (call.convId) {
+    const conv = await prisma.conversation.findUnique({
+      where: { id: call.convId },
+      select: { isGroup: true },
+    });
+    estGroupe = conv?.isGroup === true;
+  }
+  const max = placesMaxPour(estGroupe);
+  if (max === null) return false;
+  const lignes = await prisma.callParticipant.findMany({
+    where: { callId: call.id, leftAt: null },
+    select: { userId: true, joinedAt: true },
+  });
+  const occupants = lignes.filter(
+    (l) => l.joinedAt !== null || call.status === "RINGING" || invitationSonne(call.id, l.userId),
+  ).length;
+  return occupants >= max;
+}
+
 // Invite un nouvel utilisateur dans un appel EN COURS (transfert / ajout groupe).
 // Ajoute l'invité aux participants et lui envoie un incoming_call ; informe les
 // participants existants de l'identité de l'invité (call_state "inviting").
@@ -4190,9 +4230,7 @@ async function handleCallInvite(ws, msg) {
     where: { callId_userId: { callId, userId: invitee.id } },
     select: { joinedAt: true, leftAt: true },
   });
-  const invitationPrecedente = invitationDe(callId, invitee.id);
-  const sonneEncore =
-    invitationPrecedente !== null && Date.now() - invitationPrecedente.t < INVITATION_SONNE_MS;
+  const sonneEncore = invitationSonne(callId, invitee.id);
   const encorePresent =
     ligneInvite !== null &&
     ligneInvite.leftAt === null &&
@@ -4212,6 +4250,13 @@ async function handleCallInvite(ws, msg) {
   // sonnerait sans pouvoir rien entendre.
   if (call.moteur === "sfu" && !invitee.capaciteSfu) {
     ws.send(JSON.stringify({ type: "call_invite_result", ok: false, reason: "APP_A_METTRE_A_JOUR", publicNumber }));
+    return;
+  }
+
+  // Trois personnes au plus (23/12/2026). Le TRANSFERT n'est pas compté : il
+  // remplace celui qui transfère, l'appel ne grossit pas.
+  if (msg.transfert !== true && (await appelComplet(call))) {
+    ws.send(JSON.stringify({ type: "call_invite_result", ok: false, reason: "CALL_FULL", publicNumber }));
     return;
   }
 

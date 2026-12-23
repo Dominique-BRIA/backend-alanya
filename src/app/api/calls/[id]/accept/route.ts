@@ -6,6 +6,7 @@ import { activeCallParticipants, conversationMeta } from "@/lib/calls";
 import { marquerRecontacte } from "@/lib/queue";
 import { enregistrementPourAgent } from "@/lib/ivr.mjs";
 import { appareilSaitLeSfu } from "@/lib/sfu-salle";
+import { placesMaxPour } from "@/lib/places-appel.mjs";
 
 // POST /api/calls/:id/accept — accepte / rejoint un appel (direct ou groupe).
 export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
@@ -135,5 +136,8 @@ export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
     enregistrementAAnnoncer: enregistrement != null,
     enregistrementCompanyId: enregistrement?.idCompany ?? null,
     moteur: part.call.moteur === "sfu" ? "sfu" : "mesh",
+    /// Trois personnes au plus dans un appel ordinaire, `null` pour un groupe
+    /// (23/12/2026) : l'application grise « Inviter » quand c'est plein.
+    placesMax: placesMaxPour(meta.isGroup),
   });
 });
