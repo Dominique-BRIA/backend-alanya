@@ -413,3 +413,19 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   relais à ceux qui entrent (`not_found_track_error`). L'application de celui qui diffuse s'en
   aperçoit, se répare, et la raison se lit dans le journal de `alanya-ws` :
   `[réunion] <n> image muette <compte> : camera ended…`.
+
+## Le 24/12, 15 h (UTC) — les images ne disparaissent plus en réunion
+
+- **DÉPLOYÉ** : serveur `b0810ef` (sauvegarde `alanya-20261224-145839.sql.gz`, aucune
+  migration), site `c51efbb` sur les DEUX copies. Mobile `71d0b8e` (APK n°826).
+- Une connexion qui tombe garde sa place, sa caméra et son partage 15 secondes
+  (`SURSIS_REUNION_MS`) ; `meeting_join` avec `reprise: true` la retrouve sans annonce de
+  départ. Une page rechargée repart de zéro. Un vrai départ sans prévenir se voit donc
+  quinze secondes plus tard.
+- Une vidéo n'est demandée au relais que si elle part vraiment (`pistesActives`). Une session
+  à rouvrir répond 409 `SFU_SESSION_A_ROUVRIR` : l'application ouvre la nouvelle connexion
+  avant de fermer l'ancienne.
+- **Piège du déploiement** : par une commande SSH directe, `pm2` n'est pas dans le PATH.
+  `deployer.sh` construit alors la nouvelle version puis s'arrête à l'étape 9 sans rien
+  redémarrer. Charger nvm avant : `. ~/.nvm/nvm.sh && ./deployer.sh < /dev/null > journal`.
+  Le 24/12, les étapes 9 et 10 ont été refaites à la main, mêmes commandes.
