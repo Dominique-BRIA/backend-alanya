@@ -429,3 +429,13 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   `deployer.sh` construit alors la nouvelle version puis s'arrête à l'étape 9 sans rien
   redémarrer. Charger nvm avant : `. ~/.nvm/nvm.sh && ./deployer.sh < /dev/null > journal`.
   Le 24/12, les étapes 9 et 10 ont été refaites à la main, mêmes commandes.
+
+## Le 24/12, 16 h 47 (UTC) — cadre noir et photos à l'entrée, en réunion
+
+- **DÉPLOYÉ** : site `4c1669c` sur les DEUX copies. Serveur inchangé (`b0810ef`). Mobile
+  `8f666da` (APK n°827).
+- Site : une seule ligne vidéo par personne. « Réessayer » la caméra après un partage en
+  ouvrait une deuxième, et les autres finissaient sur la ligne vide (cadre noir).
+- Mobile : `createOffer()` sans options demande aussi à recevoir ; le relais rangeait la voix
+  et l'image des présents dans ces lignes (`mid` 2 et 3) sans que l'application le sache. À
+  lire dans `adb logcat -s flutter` : `piste reçue sans auteur connu (mid=2)`.
