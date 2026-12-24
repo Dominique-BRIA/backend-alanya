@@ -2,7 +2,7 @@ import { type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ok } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
-import { recevoirPistes } from "@/lib/sfu-cloudflare";
+import { pistesActives, recevoirPistes } from "@/lib/sfu-cloudflare";
 import { lireNomPiste, maSession, pistesStockees } from "@/lib/sfu-routes";
 
 /**
@@ -38,10 +38,16 @@ export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
   const parAuteur = new Map<string, (typeof sessions)[number]>();
   for (const s of sessions) if (!parAuteur.has(s.userId)) parAuteur.set(s.userId, s);
 
+  // Seulement ce qui part vraiment, voir `pistesActives`.
+  const actives = new Map(
+    await Promise.all([...parAuteur.values()].map(async (s) => [s.sessionId, await pistesActives(s.sessionId)] as const)),
+  );
+
   const aDemander: { sessionId: string; nom: string; userId: string }[] = [];
   for (const d of demandees) {
     const s = parAuteur.get(d.userId);
     if (!s || !pistesStockees(s.pistes).some((p) => p.nom === d.nom)) continue;
+    if (!actives.get(s.sessionId)?.has(d.nom)) continue;
     aDemander.push({ sessionId: s.sessionId, nom: d.nom, userId: d.userId });
   }
   if (aDemander.length === 0) return ok({ offre: null, pistes: [] });

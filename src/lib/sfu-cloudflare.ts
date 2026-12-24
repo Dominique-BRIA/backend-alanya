@@ -29,6 +29,9 @@ import { HttpError } from "@/lib/http";
  */
 
 const DELAI_MS = 8000;
+/// Une demande de réception abandonnée en route laisse le relais en attente
+/// d'une réponse que le client n'enverra jamais : on lui laisse plus de temps.
+const DELAI_RECEPTION_MS = 15_000;
 
 export type Description = { type: "offer" | "answer"; sdp: string };
 
@@ -37,6 +40,7 @@ type PisteCloudflare = {
   mid?: string;
   trackName?: string;
   sessionId?: string;
+  status?: string;
   errorCode?: string;
   errorDescription?: string;
 };
@@ -55,13 +59,18 @@ export function sfuConfigure(): boolean {
   return !!(env.cloudflareSfu.appId() && env.cloudflareSfu.appToken());
 }
 
-async function appeler(methode: "GET" | "POST" | "PUT", chemin: string, corps?: unknown): Promise<ReponseCloudflare> {
+async function appeler(
+  methode: "GET" | "POST" | "PUT",
+  chemin: string,
+  corps?: unknown,
+  delai = DELAI_MS,
+): Promise<ReponseCloudflare> {
   const appId = env.cloudflareSfu.appId();
   const jeton = env.cloudflareSfu.appToken();
   if (!appId || !jeton) throw new HttpError(503, "Le SFU n'est pas configuré", "SFU_NON_CONFIGURE");
 
   const arret = new AbortController();
-  const minuteur = setTimeout(() => arret.abort(), DELAI_MS);
+  const minuteur = setTimeout(() => arret.abort(), delai);
   try {
     const r = await fetch(`https://rtc.live.cloudflare.com/v1/apps/${encodeURIComponent(appId)}${chemin}`, {
       method: methode,
@@ -76,6 +85,11 @@ async function appeler(methode: "GET" | "POST" | "PUT", chemin: string, corps?: 
       console.warn(
         `[SFU] ${methode} ${chemin.replace(/sessions\/[^/]+/, "sessions/…")} → HTTP ${r.status} ${donnees.errorCode ?? ""} ${donnees.errorDescription ?? ""}`,
       );
+      // Session morte, ou bloquée sur une négociation jamais finie : redemander
+      // ne sert à rien, le client doit en ouvrir une autre (23/12/2026).
+      if (r.status === 406 || r.status === 410) {
+        throw new HttpError(409, "Connexion à rouvrir", "SFU_SESSION_A_ROUVRIR");
+      }
       throw new HttpError(502, "Le SFU a refusé la demande", "SFU_REFUS");
     }
     return donnees;
@@ -86,6 +100,30 @@ async function appeler(methode: "GET" | "POST" | "PUT", chemin: string, corps?: 
   } finally {
     clearTimeout(minuteur);
   }
+}
+
+const etats = new Map<string, { le: number; actives: Promise<Set<string> | null> }>();
+
+/**
+ * Les pistes qu'une session envoie POUR DE BON (23/12/2026).
+ *
+ * 🐛 Demander une piste qui démarre à peine fait patienter le relais au-delà de
+ * notre délai ; l'abandon bloquait ensuite toute la session du demandeur, qui
+ * finissait par rouvrir sa connexion — et son image disparaissait chez les
+ * autres. On ne demande donc que ce qui est « active » ; le client redemande le
+ * reste une seconde plus tard. `null` : état illisible, rien à demander.
+ */
+export function pistesActives(sessionId: string): Promise<Set<string> | null> {
+  const maintenant = Date.now();
+  const connu = etats.get(sessionId);
+  // Une seconde de mémoire : toute la salle demande au même moment.
+  if (connu && maintenant - connu.le < 1000) return connu.actives;
+  if (etats.size > 500) etats.clear();
+  const actives = appeler("GET", `/sessions/${encodeURIComponent(sessionId)}`, undefined, 4000)
+    .then((r) => new Set((r.tracks ?? []).filter((t) => t.location === "local" && t.status === "active").map((t) => t.trackName ?? "")))
+    .catch(() => null);
+  etats.set(sessionId, { le: maintenant, actives });
+  return actives;
 }
 
 /** Ouvre une session chez Cloudflare. */
@@ -131,8 +169,17 @@ export async function recevoirPistes(
   offre: Description | null;
   pistes: { mid: string; sessionId: string; nom: string; erreur: string | null }[];
 }> {
-  const r = await appeler("POST", `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
-    tracks: pistes.map((p) => ({ location: "remote", sessionId: p.sessionId, trackName: p.nom })),
+  const r = await appeler(
+    "POST",
+    `/sessions/${encodeURIComponent(sessionId)}/tracks/new`,
+    { tracks: pistes.map((p) => ({ location: "remote", sessionId: p.sessionId, trackName: p.nom })) },
+    DELAI_RECEPTION_MS,
+  ).catch((e) => {
+    // Abandonnée : le relais attend peut-être une réponse, la session est perdue.
+    if (e instanceof HttpError && e.code === "SFU_INJOIGNABLE") {
+      throw new HttpError(409, "Connexion à rouvrir", "SFU_SESSION_A_ROUVRIR");
+    }
+    throw e;
   });
   // Un refus PAR PISTE arrive dans une réponse 200 : il passait inaperçu, et le
   // participant restait sans image ni voix sans que rien ne le dise (23/12/2026).

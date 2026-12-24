@@ -4767,6 +4767,14 @@ async function handleMeetingJoin(ws, msg) {
   // La socket a pu se fermer pendant les requêtes ci-dessus : son `close` est
   // déjà passé, rien ne la retirerait plus — un fantôme garderait la place.
   if (ws.readyState !== ws.OPEN) return;
+  // Une page rechargée pendant son sursis repart de zéro : les autres doivent
+  // oublier l'ancienne liaison. Une reprise (`reprise`), elle, retrouve sa place
+  // sans que personne ne l'ait vue partir.
+  const tenue = meetingRooms.get(meetingId)?.get(ws.userId);
+  const reprise = msg.reprise === true && tenue !== undefined;
+  if (tenue && tenue !== ws && tenue.readyState !== tenue.OPEN && !reprise) {
+    sortDeLaReunion(meetingId, ws.userId, tenue);
+  }
   const salle = meetingRooms.get(meetingId);
   const dejaDansLaSalle = salle !== undefined && salle.has(ws.userId);
   const presents = salle ? salle.size : 0;
@@ -4860,12 +4868,46 @@ async function handleMeetingJoin(ws, msg) {
     max: CAMERAS_MAX_REUNION,
   }));
 
+  if (reprise) return;
   sendToMeeting(meetingId, {
     type: "meeting_user_joined",
     meetingId,
     userId: ws.userId,
     displayName,
   }, ws.userId);
+}
+
+/**
+ * QUINZE SECONDES DE SURSIS QUAND UNE CONNEXION TOMBE (23/12/2026).
+ *
+ * La moindre coupure annonçait un départ : les autres retiraient l'image, puis
+ * devaient tout redemander au retour — « il part, puis il revient ». La place,
+ * la caméra et l'écran partagé sont gardés le temps que l'application revienne.
+ * L'idée vient d'Alanya2026, qui accorde le même délai.
+ */
+const SURSIS_REUNION_MS = 15_000;
+
+/** Sort [userId] de la salle, si c'est encore [ws] qui tient sa place. */
+function sortDeLaReunion(meetingId, userId, ws) {
+  const room = meetingRooms.get(meetingId);
+  if (room?.get(userId) !== ws) return;
+  // L'arret du partage part avant l'annonce du depart, comme dans le depart
+  // annonce : un onglet ferme au milieu d'une presentation ne previent personne.
+  arretePartageEcran(meetingId, userId);
+  eteintCamera(meetingId, userId);
+  room.delete(userId);
+  if (room.size === 0) meetingRooms.delete(meetingId);
+  // LA PLACE DOIT SE LIBERER EN BASE AUSSI, et pas seulement dans la Map : c'est
+  // `connecte` que compte la route HTTP d'entree pour appliquer le plafond.
+  //
+  // La duree n'est PAS recalculee ici : une coupure n'est pas un depart voulu.
+  prisma.meetingParticipant
+    .updateMany({
+      where: { idMeeting: meetingId, IDparticipant: userId, connecte: 1 },
+      data: { connecte: 0 },
+    })
+    .catch((e) => console.error("[meetings] liberation du siege a la deconnexion:", e?.message ?? e));
+  sendToMeeting(meetingId, { type: "meeting_user_left", meetingId, userId }, userId);
 }
 
 async function handleMeetingLeave(ws, msg) {
@@ -6589,38 +6631,8 @@ wss.on("connection", (ws, req) => {
       // battement de cœur jusqu'à 20 s après l'arrivée de la nouvelle. Elle
       // perdait sa caméra et son partage d'écran en étant toujours là.
       if (room.get(userId) === ws) {
-        // Un onglet ferme au milieu d'une presentation ne previent personne :
-        // l'arret du partage part donc d'ici, avant l'annonce du depart, comme
-        // dans le depart annonce.
-        arretePartageEcran(meetingId, userId);
-        eteintCamera(meetingId, userId);
-        room.delete(userId);
-        if (room.size === 0) meetingRooms.delete(meetingId);
-        // LA PLACE DOIT SE LIBERER EN BASE AUSSI, et pas seulement dans la Map.
-        //
-        // La socket partait bien de la salle, mais `connecte` restait a 1 : seuls
-        // un depart annonce, un refus ou la fin de reunion le remettaient a zero.
-        // Or c'est cette colonne que compte la route HTTP d'entree pour appliquer
-        // le plafond. Une batterie qui meurt, un tunnel, un onglet tue gardaient
-        // donc un siege POUR TOUJOURS — et le suivant se voyait refuser l'entree
-        // d'une salle qui avait de la place. Aucun balayage n'y remediait.
-        //
-        // La duree n'est PAS recalculee ici : une coupure n'est pas un depart
-        // voulu, et le participant qui revient dans la minute ne doit pas voir sa
-        // participation coupee en deux.
-        prisma.meetingParticipant
-          .updateMany({
-            where: { idMeeting: meetingId, IDparticipant: userId, connecte: 1 },
-            data: { connecte: 0 },
-          })
-          .catch((e) =>
-            console.error("[meetings] liberation du siege a la deconnexion:", e?.message ?? e),
-          );
-        sendToMeeting(meetingId, {
-          type: "meeting_user_left",
-          meetingId,
-          userId,
-        }, userId);
+        // Avec un sursis : l'application revient souvent dans les secondes.
+        setTimeout(() => sortDeLaReunion(meetingId, userId, ws), SURSIS_REUNION_MS);
       }
     }
   });
