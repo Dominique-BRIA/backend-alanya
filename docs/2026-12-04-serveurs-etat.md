@@ -439,3 +439,12 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
 - Mobile : `createOffer()` sans options demande aussi à recevoir ; le relais rangeait la voix
   et l'image des présents dans ces lignes (`mid` 2 et 3) sans que l'application le sache. À
   lire dans `adb logcat -s flutter` : `piste reçue sans auteur connu (mid=2)`.
+
+## Le 27/12, 21 h 52 (UTC) — de vieux appels sonnaient sur un compte neuf
+
+- **PUBLIÉ** : mobile `805939b` (APK n°828). Serveur et site inchangés.
+- Un compte tout neuf voyait sonner des appels de septembre à novembre, passés à un autre
+  compte. Aucun appel réel en base : le téléphone gardait une vieille liste d'appels, et une
+  entrée sans heure (versions d'avant le 06/11) passait pour un appel en cours.
+- À reconnaître dans le journal nginx : `POST /api/calls/<id>/reject` en 404, pour des
+  appels anciens auxquels le compte n'a jamais participé.
