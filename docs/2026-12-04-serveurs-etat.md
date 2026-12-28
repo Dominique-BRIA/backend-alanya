@@ -459,3 +459,12 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   (`meeting_screen`, `meeting_sync`) : rien de nouveau côté serveur.
 - Mobile : la capture lit des champs privés du module WebRTC (`PartageEcranBridge.kt`). À
   revérifier si la version de ce module change.
+
+## Le 28/12, 23 h (UTC) — réunions : boutons du mobile réorganisés, réactions du site
+
+- **DÉPLOYÉ** : site `3579f69` sur les DEUX copies. Mobile `2502f4e` (APK n°830). Serveur
+  inchangé.
+- Site : les réactions montent sur toute l'image, même quand les animations du système sont
+  coupées sur l'ordinateur (avant, elles restaient posées en bas).
+- Mobile : la barre de boutons se cache après 5 secondes (`CommandesMasquables.delai`) et
+  revient quand on touche l'écran ; elle reste affichée en réunion audio et quand on est seul.
