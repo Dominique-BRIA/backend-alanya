@@ -1,4 +1,4 @@
-# État des trois serveurs — mis à jour le 23/12/2026
+# État des trois serveurs — mis à jour le 28/12/2026
 
 > **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
 > `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
@@ -448,3 +448,14 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   entrée sans heure (versions d'avant le 06/11) passait pour un appel en cours.
 - À reconnaître dans le journal nginx : `POST /api/calls/<id>/reject` en 404, pour des
   appels anciens auxquels le compte n'a jamais participé.
+
+## Le 28/12, 22 h 40 (UTC) — réunions : réactions, main levée en haut, partage d'écran du téléphone
+
+- **DÉPLOYÉ** : serveur `f586792` (sauvegarde `alanya-20261228-224018.sql.gz`, aucune
+  migration), site `cce7f6b` sur les DEUX copies. Mobile `8317d4d` (APK n°829).
+- Réactions : `meeting_reaction`, relayé par `ws-server.mjs` sans rien garder ; huit émojis
+  permis, dix au plus par cinq secondes et par connexion (`src/lib/reactions-reunion.mjs`).
+- Le partage d'écran du téléphone (Android) emploie les messages déjà en place
+  (`meeting_screen`, `meeting_sync`) : rien de nouveau côté serveur.
+- Mobile : la capture lit des champs privés du module WebRTC (`PartageEcranBridge.kt`). À
+  revérifier si la version de ce module change.
