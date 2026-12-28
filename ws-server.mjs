@@ -72,6 +72,7 @@ import {
   codeTypeDernierMessage,
 } from "./src/lib/message-payload.mjs";
 import { stickerPourEnvoi } from "./src/lib/sticker-message.mjs";
+import { prendrePlaceReaction, reactionPermise } from "./src/lib/reactions-reunion.mjs";
 import { notifierMessageEntrant } from "./src/lib/developer/webhook-entrant.mjs";
 import { rafraichirApercuApresEdition } from "./src/lib/apercu-conversation.mjs";
 import { refusMediaEnClair, refusModification, refusTransfert } from "./src/lib/e2ee-clair.mjs";
@@ -5125,6 +5126,33 @@ async function handleMeetingHand(ws, msg) {
 }
 
 /**
+ * Réaction : un émoji qui monte à l'écran de toute la salle, puis s'efface.
+ *
+ * Même chemin que la main levée : relayé, jamais stocké, renvoyé à l'auteur
+ * comme aux autres, et l'expéditeur est posé par le serveur. Le nom n'est pas
+ * joint : chaque application connaît déjà les gens de sa salle.
+ *
+ * Au-delà de la cadence permise, l'envoi est ignoré sans erreur : une réaction
+ * perdue ne vaut pas un message à l'écran.
+ */
+function handleMeetingReaction(ws, msg) {
+  const { meetingId } = msg;
+  const emoji = reactionPermise(msg.emoji);
+  if (!meetingId || !emoji) return;
+
+  const room = meetingRooms.get(meetingId);
+  if (!room || !room.has(ws.userId)) return;
+  if (!prendrePlaceReaction((ws.reactionsReunion ??= []))) return;
+
+  sendToMeeting(meetingId, {
+    type: "meeting_reaction",
+    meetingId,
+    fromUserId: ws.userId,
+    emoji,
+  });
+}
+
+/**
  * Partage d'ecran : dit QUI presente, et si la presentation commence ou finit.
  *
  * POURQUOI UN VERBE. La piste video d'un ecran emprunte le meme tuyau que celle
@@ -6597,6 +6625,7 @@ wss.on("connection", (ws, req) => {
       else if (msg.type === "meeting_extend") await handleMeetingExtend(ws, msg);
       else if (msg.type === "meeting_message") await handleMeetingMessage(ws, msg);
       else if (msg.type === "meeting_hand") await handleMeetingHand(ws, msg);
+      else if (msg.type === "meeting_reaction") handleMeetingReaction(ws, msg);
       else if (msg.type === "meeting_screen") await handleMeetingScreen(ws, msg);
       else if (msg.type === "meeting_mute") await handleMeetingMute(ws, msg);
       else if (msg.type === "meeting_mute_all") await handleMeetingMuteAll(ws, msg);
