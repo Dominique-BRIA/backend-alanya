@@ -485,3 +485,13 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   retirer.
 - La même règle est écrite deux fois : `src/lib/limites-reunion.ts` et `ws-server.mjs`. Les
   changer ensemble.
+
+## Le 29/12, 19 h 35 (UTC) — réunion à plusieurs, réactions sur le site
+
+- **DÉPLOYÉ** : serveur `99b83c4` (sauvegarde `alanya-20261229-193132.sql.gz`, aucune
+  migration), site `7c6a75f` sur les DEUX copies. Mobile `1335502` (APK n°832).
+- Réunion : la liste des présents envoyée à celui qui entre est figée AVANT son inscription.
+  Relue après, elle faisait que deux personnes entrées au même instant s'attendaient l'une
+  l'autre (cadre noir). Cela touchait surtout les réunions en connexion directe (`mesh`).
+- Site : réactions aux messages (trame `reaction`, déjà diffusée par le serveur) ; plus de
+  barre de rigueur du mot de passe, ni à l'inscription ni au changement.
