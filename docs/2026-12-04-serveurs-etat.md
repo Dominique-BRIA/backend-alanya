@@ -472,6 +472,7 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
 ## Le 29/12 — réunions : le nombre de places suit la plateforme partenaires, sans maximum
 
 - **DÉPLOYÉ** : serveur `4485cd3` (09 h 03 UTC), site `010859d` sur les DEUX copies.
+- **DÉPLOYÉ ensuite** : serveur `7bd9073` (10 h 59 UTC, sauvegarde `alanya-20261229-105838.sql.gz`), site `2d60bf8` sur les DEUX copies (11 h 01 UTC) : gros fichiers chiffrés sur le web (`?adresse=1`, `?flux=1` sans plafond), empreinte en diagonale, noms dans les avis.
 - Le nombre de personnes par réunion se règle sur partners.alanya.cloud, compte superroot :
   « Limites Globales », ou « Limites de Réunion » d'une entreprise, qui passe avant le global.
   Table `limite_reunion`. Un changement prend effet en une minute, sans redéploiement.
