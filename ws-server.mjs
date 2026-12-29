@@ -4687,13 +4687,13 @@ function messageSallePleine(typeMedia, limite) {
 /// « personne n'ecoutait » et « la salle a recu » ne se distinguent pas
 /// autrement, et c'est exactement ce qu'on veut lire dans un journal quand un
 /// ecran ne se rafraichit pas.
-function sendToMeeting(meetingId, payload, excludeUserId) {
+function sendToMeeting(meetingId, payload, excludeUserId, seulement = null) {
   const room = meetingRooms.get(meetingId);
   if (!room) return 0;
   const data = JSON.stringify(payload);
   let servies = 0;
   for (const [uid, ws] of room) {
-    if (uid === excludeUserId) continue;
+    if (uid === excludeUserId || (seulement && !seulement.has(uid))) continue;
     if (ws.readyState === ws.OPEN) {
       ws.send(data);
       servies += 1;
@@ -4791,6 +4791,11 @@ async function handleMeetingJoin(ws, msg) {
   // La Map de salle n'est creee qu'une fois la place accordee : un refus ne doit
   // pas laisser derriere lui une salle vide que plus rien ne nettoiera.
   if (!salle) meetingRooms.set(meetingId, new Map());
+  // QUI ETAIT LA AVANT MOI, fige ICI (29/12/2026). Relue apres les `await` qui
+  // suivent, la liste contenait aussi ceux qui entraient au meme instant : deux
+  // arrivants simultanes se voyaient l'un l'autre « deja la », chacun attendait
+  // l'offre de l'autre, et ils ne se voyaient ni ne s'entendaient jamais.
+  const avantMoi = dejaDansLaSalle ? null : new Map(salle ?? []);
   meetingRooms.get(meetingId).set(ws.userId, ws);
   // ------------------------------- fin du bloc indivisible -----------------
 
@@ -4839,7 +4844,7 @@ async function handleMeetingJoin(ws, msg) {
   ws.send(JSON.stringify({
     type: "meeting_joined",
     meetingId,
-    participants: existing.filter((id) => id !== ws.userId),
+    participants: existing.filter((id) => id !== ws.userId && (!avantMoi || avantMoi.has(id))),
   }));
 
   // Rattrapage du partage d'ecran en cours, pour lui seul. Sans cela, celui qui
@@ -4867,12 +4872,14 @@ async function handleMeetingJoin(ws, msg) {
   }));
 
   if (reprise) return;
+  // A ceux qui etaient la AVANT seulement : ils offrent. Qui s'est inscrit apres
+  // moi me trouve dans sa propre liste ; prevenu en plus, il offrirait aussi.
   sendToMeeting(meetingId, {
     type: "meeting_user_joined",
     meetingId,
     userId: ws.userId,
     displayName,
-  }, ws.userId);
+  }, ws.userId, avantMoi);
 }
 
 /**
