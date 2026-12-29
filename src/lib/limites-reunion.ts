@@ -35,9 +35,6 @@ import { lireOuCharger, cles, DUREES } from "./cache-redis.mjs";
 export const LIMITE_AUDIO_DEFAUT = 9;
 export const LIMITE_VIDEO_DEFAUT = 6;
 
-/// Bornes de ce que le superuser peut ECRIRE. Elles ne bornent pas ce qu'il
-/// veut, elles bornent ce que l'architecture peut honorer.
-///
 /// PLANCHER 2. Une reunion a une personne n'est pas une reunion : c'est un
 /// appareil qui parle seul. A 1, plus aucune reunion ne peut se tenir ; a 0 ou
 /// en negatif, la creation elle-meme devient impossible et l'application parait
@@ -46,23 +43,15 @@ export const LIMITE_VIDEO_DEFAUT = 6;
 /// reunions est une decision de produit, elle ne doit pas se prendre par
 /// inadvertance en tapant un chiffre dans un champ.
 ///
-/// PLAFONDS 20 ET 12. Ce sont les points ou le maillage cesse d'etre honnete.
-/// A 20 en audio, chacun tient 19 connexions et ~760 kbit/s montants : lourd,
-/// encore possible sur un poste fixe filaire. A 12 en video, chacun emet
-/// ~3,3 Mbit/s et decode 11 flux : c'est deja au-dela de ce que la plupart des
-/// portables soutiennent, et bien au-dela d'un mobile. Autoriser 10 000, ou
-/// meme 100, ne donnerait pas une grande reunion : cela donnerait une salle qui
-/// se fige pour tout le monde, avec un support incapable d'expliquer pourquoi.
-/// Le maximum audio est PLUS HAUT que le maximum video parce qu'un flux audio
-/// coute environ dix fois moins qu'un flux video — deux couts differents, deux
-/// bornes differentes.
-///
-/// ⚠️ Ces deux plafonds hauts sont des bornes de SECURITE, pas des valeurs
-/// recommandees. Au-dela des defauts (9 / 6), la qualite se degrade pour tout
-/// le monde, et c'est a l'entreprise qui les releve de l'assumer.
+/// PAS DE MAXIMUM (29/12/2026, decision de Dominique) : le nombre de places est
+/// celui que regle la plateforme partenaires, sans plafond dans le code. Il y en
+/// avait un, 20 en audio et 12 en video, et le reglage devenait faux : partners
+/// affichait 20, le serveur appliquait 12 sans le dire. Il datait du maillage, ou
+/// chacun envoyait son image a chacun des autres. Les reunions passent
+/// maintenant par le relais, et ws-server.mjs n'autorise que 4 cameras a la fois
+/// (voulu). Une reunion dont un membre a une ancienne application reste en
+/// maillage : c'est la seule ou un grand nombre pese encore sur les appareils.
 export const PLAFOND_MIN = 2;
-export const PLAFOND_MAX_AUDIO = 20;
-export const PLAFOND_MAX_VIDEO = 12;
 
 /// `Meeting.type_media` : 1 = audio, 2 = video. Repris ici pour que les
 /// appelants n'aient pas a redire ces deux nombres a chaque comparaison.
@@ -93,30 +82,11 @@ export interface LimitesResolues extends LimitesReunion {
   source: SourceLimites;
 }
 
-/// Ramene une valeur lue en base dans les bornes tenables.
-///
-/// Les routes d'administration valident deja ce qu'elles ecrivent, mais elles
-/// ne sont pas le seul chemin vers cette table : un UPDATE passe a la main en
-/// production, un import, une restauration partielle. Un 0 arrive par cette
-/// porte fermerait toutes les reunions, un 500 ferait fondre les machines. On
-/// prefere servir une valeur tenable et le dire dans les journaux plutot que
-/// d'obeir a une donnee aberrante.
-function borner(valeur: number, maximum: number, defaut: number): number {
+/// Une valeur lue en base, telle quelle ; illisible = le defaut, sous 2 = 2
+/// (un 0 ecrit par erreur fermerait toutes les reunions).
+function lirePlafond(valeur: number, defaut: number): number {
   if (!Number.isFinite(valeur)) return defaut;
-  const entier = Math.trunc(valeur);
-  if (entier < PLAFOND_MIN) {
-    console.warn(
-      `[limites-reunion] plafond ${entier} lu en base, sous le plancher ${PLAFOND_MIN} : ramene au plancher`,
-    );
-    return PLAFOND_MIN;
-  }
-  if (entier > maximum) {
-    console.warn(
-      `[limites-reunion] plafond ${entier} lu en base, au-dessus du maximum ${maximum} : ramene au maximum`,
-    );
-    return maximum;
-  }
-  return entier;
+  return Math.max(PLAFOND_MIN, Math.trunc(valeur));
 }
 
 /// Forme minimale attendue en entree de la resolution — c'est ce que les deux
@@ -148,8 +118,8 @@ function resoudre(lignes: LignePlafond[]): LimitesResolues {
   }
 
   return {
-    audio: borner(retenue.maxAudio, PLAFOND_MAX_AUDIO, LIMITE_AUDIO_DEFAUT),
-    video: borner(retenue.maxVideo, PLAFOND_MAX_VIDEO, LIMITE_VIDEO_DEFAUT),
+    audio: lirePlafond(retenue.maxAudio, LIMITE_AUDIO_DEFAUT),
+    video: lirePlafond(retenue.maxVideo, LIMITE_VIDEO_DEFAUT),
     source: entreprise ? "entreprise" : "globale",
   };
 }

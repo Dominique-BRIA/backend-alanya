@@ -1,4 +1,4 @@
-# État des trois serveurs — mis à jour le 28/12/2026
+# État des trois serveurs — mis à jour le 29/12/2026
 
 > **À lire avant de toucher à un serveur.** Ce fichier existe pour la même raison que
 > `2026-10-16-remarques-prof.md` : le travail se fait depuis plusieurs machines et plusieurs
@@ -468,3 +468,15 @@ Décision du user : **alanyavox.com peut disparaître à tout moment**. Le site 
   coupées sur l'ordinateur (avant, elles restaient posées en bas).
 - Mobile : la barre de boutons se cache après 5 secondes (`CommandesMasquables.delai`) et
   revient quand on touche l'écran ; elle reste affichée en réunion audio et quand on est seul.
+
+## Le 29/12 — réunions : le nombre de places suit la plateforme partenaires, sans maximum
+
+- Le nombre de personnes par réunion se règle sur partners.alanya.cloud, compte superroot :
+  « Limites Globales », ou « Limites de Réunion » d'une entreprise, qui passe avant le global.
+  Table `limite_reunion`. Un changement prend effet en une minute, sans redéploiement.
+- Le serveur ne plafonne plus ce nombre (décision de Dominique). Avant, il s'arrêtait sans le
+  dire à 20 en audio et 12 en vidéo. Plancher gardé : 2.
+- La limite de 4 caméras allumées à la fois (`CAMERAS_MAX_REUNION`) est voulue : ne pas la
+  retirer.
+- La même règle est écrite deux fois : `src/lib/limites-reunion.ts` et `ws-server.mjs`. Les
+  changer ensemble.

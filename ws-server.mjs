@@ -4607,20 +4607,16 @@ function meetingParticipants(meetingId) {
 const LIMITE_AUDIO_DEFAUT = 9;
 const LIMITE_VIDEO_DEFAUT = 6;
 const PLAFOND_MIN = 2;
-const PLAFOND_MAX_AUDIO = 20;
-const PLAFOND_MAX_VIDEO = 12;
 
 /// Le meme code que rendent les routes HTTP. Le texte du serveur n'est jamais
 /// traduit et l'application parle neuf langues : c'est ce code, et les chiffres
 /// qui l'accompagnent, que le client traduit.
 const CODE_SALLE_PLEINE = "MEETING_FULL";
 
-function bornePlafond(valeur, maximum, defaut) {
+/// Pas de maximum : le nombre regle sur la plateforme partenaires fait foi.
+function lirePlafond(valeur, defaut) {
   if (typeof valeur !== "number" || !Number.isFinite(valeur)) return defaut;
-  const entier = Math.trunc(valeur);
-  if (entier < PLAFOND_MIN) return PLAFOND_MIN;
-  if (entier > maximum) return maximum;
-  return entier;
+  return Math.max(PLAFOND_MIN, Math.trunc(valeur));
 }
 
 /**
@@ -4656,8 +4652,8 @@ async function plafondReunion(idOrganiser, typeMedia) {
       lignes.find((l) => l.idCompany === null);
     if (retenue) {
       return video
-        ? bornePlafond(retenue.maxVideo, PLAFOND_MAX_VIDEO, LIMITE_VIDEO_DEFAUT)
-        : bornePlafond(retenue.maxAudio, PLAFOND_MAX_AUDIO, LIMITE_AUDIO_DEFAUT);
+        ? lirePlafond(retenue.maxVideo, LIMITE_VIDEO_DEFAUT)
+        : lirePlafond(retenue.maxAudio, LIMITE_AUDIO_DEFAUT);
     }
   } catch (e) {
     // Table absente (migration pas encore passee) ou base indisponible une

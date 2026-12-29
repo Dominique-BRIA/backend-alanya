@@ -7,8 +7,6 @@ import { ok, fail, handleError } from "@/lib/http";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import {
   PLAFOND_MIN,
-  PLAFOND_MAX_AUDIO,
-  PLAFOND_MAX_VIDEO,
   LIMITE_AUDIO_DEFAUT,
   LIMITE_VIDEO_DEFAUT,
   limitesPourEntreprise,
@@ -63,6 +61,10 @@ import {
 // second facteur, pas d'audit), et personne ne la remplacerait ensuite. Une
 // protection visiblement provisoire vaut mieux qu'une protection faussement
 // rassurante.
+
+/// Ce que la colonne SMALLINT peut contenir. Ce n'est pas une regle de produit :
+/// le nombre de places est libre.
+const MAX_COLONNE = 32767;
 
 const EN_TETE_SECRET = "x-alanya-admin-secret";
 
@@ -248,12 +250,12 @@ export async function GET(req: NextRequest) {
 
 /// Les bornes ecrivables, renvoyees avec chaque lecture : l'interface
 /// d'administration doit pouvoir borner ses champs sans recopier ces nombres,
-/// et un operateur doit voir pourquoi 40 sera refuse avant de l'essayer.
+/// et le maximum n'est que celui de la colonne.
 function bornes() {
   return {
     min: PLAFOND_MIN,
-    maxAudio: PLAFOND_MAX_AUDIO,
-    maxVideo: PLAFOND_MAX_VIDEO,
+    maxAudio: MAX_COLONNE,
+    maxVideo: MAX_COLONNE,
     defautAudio: LIMITE_AUDIO_DEFAUT,
     defautVideo: LIMITE_VIDEO_DEFAUT,
   };
@@ -278,12 +280,12 @@ const corpsSchema = z.object({
     .number({ invalid_type_error: "Le plafond audio doit être un nombre" })
     .int("Le plafond audio doit être un entier")
     .min(PLAFOND_MIN, `Le plafond audio ne peut pas descendre sous ${PLAFOND_MIN} : une réunion à une personne n'en est pas une`)
-    .max(PLAFOND_MAX_AUDIO, `Le plafond audio ne peut pas dépasser ${PLAFOND_MAX_AUDIO} : chaque participant émet vers tous les autres, au-delà les appareils décrochent`),
+    .max(MAX_COLONNE),
   video: z
     .number({ invalid_type_error: "Le plafond vidéo doit être un nombre" })
     .int("Le plafond vidéo doit être un entier")
     .min(PLAFOND_MIN, `Le plafond vidéo ne peut pas descendre sous ${PLAFOND_MIN} : une réunion à une personne n'en est pas une`)
-    .max(PLAFOND_MAX_VIDEO, `Le plafond vidéo ne peut pas dépasser ${PLAFOND_MAX_VIDEO} : chaque participant encode sa vidéo une fois par interlocuteur`),
+    .max(MAX_COLONNE),
   // OBLIGATOIRE. C'est la seule trace de QUI a change le plafond : le secret de
   // serveur, lui, n'identifie personne. Le rendre facultatif reviendrait a
   // n'avoir aucune trace des le premier appel presse.
