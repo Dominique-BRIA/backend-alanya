@@ -26,6 +26,7 @@ export const POST = withAuth(async (_req: NextRequest, userId: string, ctx) => {
 
   try {
     await deposerMessageSysteme(convId, userId, "capture_ecran", {
+      actorId: userId,
       actor: await nomPourAvis(userId),
     });
   } catch {

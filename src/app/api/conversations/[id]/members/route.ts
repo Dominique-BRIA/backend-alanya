@@ -189,6 +189,8 @@ export const POST = withAuth(async (req: NextRequest, userId: string, ctx) => {
   const auteur = await nomPourAvis(userId);
   for (const u of toAdd) {
     await deposerMessageSysteme(convId, userId, "member_added", {
+      targetId: u.id,
+      actorId: userId,
       target: await nomPourAvis(u.id),
       actor: auteur,
     });
@@ -335,8 +337,10 @@ export const DELETE = withAuth(async (req: NextRequest, userId: string, ctx) => 
   // n'aurait plus de fil où vivre.
   if (!convSupprimee) {
     await (targetId === userId
-      ? deposerMessageSysteme(convId, targetId, "member_left", { target: nomCible })
+      ? deposerMessageSysteme(convId, targetId, "member_left", { targetId, target: nomCible })
       : deposerMessageSysteme(convId, userId, "member_removed", {
+          targetId,
+          actorId: userId,
           target: nomCible,
           actor: nomAuteur,
         }));

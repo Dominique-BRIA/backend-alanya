@@ -303,6 +303,7 @@ export async function rejoindreParLien(
       data: { statut: "acceptee", traiteeLe: new Date() },
     });
     await deposerMessageSysteme(convId, userId, "member_joined_link", {
+      targetId: userId,
       target: await nomPourAvis(userId),
     });
     if (conv.e2eeActif) await previensManquants(convId);
@@ -380,6 +381,8 @@ export async function deciderDemande(
     if (!dejaMembre) {
       await integrerMembres(conv, [d.userId], { arriveeAConfirmer: false });
       await deposerMessageSysteme(convId, adminId, "member_joined_link", {
+        targetId: d.userId,
+        actorId: adminId,
         target: await nomPourAvis(d.userId),
         actor: await nomPourAvis(adminId),
       });

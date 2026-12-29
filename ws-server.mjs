@@ -277,6 +277,7 @@ async function deposerAvisDeBlocage(convId, bloqueurId, bloqueId) {
     code: "blocked_notice",
     blockerId: bloqueurId,
     blockerName: nomAffichage(bloqueur) ?? "",
+    blockedId: bloqueId,
     blockedName: nomAffichage(bloque) ?? "",
   });
 

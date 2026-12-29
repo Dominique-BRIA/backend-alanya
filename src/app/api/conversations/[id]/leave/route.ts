@@ -74,7 +74,7 @@ export const POST = withAuth(async (_req: NextRequest, userId: string, ctx) => {
   // Départ volontaire : aucun auteur mentionné, contrairement au retrait.
   // Déposé seulement si le groupe existe encore — supprimé, l'avis n'aurait
   // plus de fil où vivre.
-  await deposerMessageSysteme(convId, userId, "member_left", { target: nomPartant });
+  await deposerMessageSysteme(convId, userId, "member_left", { targetId: userId, target: nomPartant });
 
   return ok({ message: "Vous avez quitté le groupe", deleted: false });
 });

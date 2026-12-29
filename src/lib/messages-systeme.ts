@@ -13,6 +13,13 @@ import { nomAffichage } from "@/lib/display-name.mjs";
  * même composeur côté client (`src/i18n/messages-systeme.ts`).
  */
 
+/*
+ * LES IDENTIFIANTS VOYAGENT AVEC LES NOMS (29/12/2026) : `actorId`, `targetId`.
+ * Le nom porte par l'avis est celui du profil, le meme pour tous ; chaque
+ * application affiche a la place celui que son proprietaire a donne a ce
+ * contact, quand il y en a un. Elle ne peut le retrouver que par l'identifiant.
+ */
+
 /** Codes reconnus par les clients. Ajouter un code demande de les mettre à jour. */
 export type CodeSysteme =
   | "member_added"
@@ -54,8 +61,8 @@ export async function deposerMessageSysteme(
   // système coupé n'est plus lisible par aucun client.
   //
   // Elle tient sans contrainte dans le VARCHAR(500) de la colonne : les trois
-  // codes ne portent que des pseudos, plafonnés à 50 caractères chacun et deux
-  // au maximum par avis, soit ~120 caractères en pratique.
+  // codes ne portent que des pseudos (50 caractères au plus) et des identifiants
+  // (36), deux de chaque au maximum par avis : moins de 300 caractères.
   const charge = JSON.stringify({ code, ...parametres });
 
   await prisma.message.create({

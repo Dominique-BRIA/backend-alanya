@@ -271,7 +271,7 @@ export const POST = withAuth(
      * fait, et à partir d'où. Une seule fois — celui qui a gagné la course.
      */
     if (cree) {
-      await deposerMessageSysteme(id, userId, "e2ee_active", { actor: await nomPourAvis(userId) });
+      await deposerMessageSysteme(id, userId, "e2ee_active", { actorId: userId, actor: await nomPourAvis(userId) });
     }
 
     return ok({ e2eeActif: true, deja: !cree, cleVersion: 1 });

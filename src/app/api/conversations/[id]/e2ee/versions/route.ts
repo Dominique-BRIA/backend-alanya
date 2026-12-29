@@ -146,7 +146,7 @@ export const POST = withAuth(
      * dit déjà tout, et un second avis ferait croire à deux événements.
      */
     if (motif === "MANUEL") {
-      await deposerMessageSysteme(convId, userId, "e2ee_cle_changee", { actor: await nomPourAvis(userId) });
+      await deposerMessageSysteme(convId, userId, "e2ee_cle_changee", { actorId: userId, actor: await nomPourAvis(userId) });
     }
 
     return ok({ cleVersion: attendue }, 201);
