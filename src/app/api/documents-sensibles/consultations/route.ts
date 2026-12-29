@@ -23,7 +23,7 @@ const consultationSchema = z
       .optional(),
   })
   // Une copie qui sort porte toujours son code. Une lecture en porte un quand
-  // l'aperçu l'affiche (photo sensible, 29/12/2026) : l'empreinte écrite sur sa
+  // l'aperçu l'affiche (PDF sensible, 29/12/2026) : l'empreinte écrite sur sa
   // diagonale renvoie alors à qui regardait, même sur une photo de l'écran.
   .refine((d) => d.action === "CONSULTATION" || d.codeTrace !== undefined);
 
