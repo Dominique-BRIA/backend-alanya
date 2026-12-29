@@ -25,8 +25,12 @@ const CORS_HEADERS = {
    *
    * `X-Alanya-Version` (09/12/2026) : plateforme et numéro de construction de
    * l'application (`src/lib/version-client.ts`).
+   *
+   * `Range` (29/12/2026) : reprendre un téléchargement là où il s'est arrêté.
    */
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Api-Key, X-Envoi-Jeton, X-Alanya-Capacites, X-Alanya-Version",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Api-Key, X-Envoi-Jeton, X-Alanya-Capacites, X-Alanya-Version, Range",
+  // Un téléchargement repris (`?flux=1`) : la page doit pouvoir lire où il en est.
+  "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
   "Access-Control-Max-Age": "86400",
 };
 

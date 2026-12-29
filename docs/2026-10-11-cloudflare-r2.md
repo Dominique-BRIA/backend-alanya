@@ -63,7 +63,9 @@ Chaque seau a son interrupteur dans le fichier `.env` du serveur (`~/backend-ala
 
 - **Une clé par seau.** Chacune est limitée à son seau, avec les droits « lire et écrire ». Si l'une fuitait, elle ne donnerait accès à aucun autre seau.
 - **Les clés ne vivent que dans le `.env` du serveur**, jamais dans un dépôt ni dans un message.
-- **CORS** : seul `https://alanyavox.com` peut lire les fichiers depuis une page web. Cette règle est posée sur chaque seau, dans Cloudflare.
+- **CORS** : `https://alanyavox.com` et `https://www.alanyavox.com` peuvent lire les fichiers depuis une page web. Cette règle est posée sur chaque seau, dans Cloudflare.
+  - ⚠️ **`https://web.alanya.cloud` n'y est pas** (vérifié le 29/12/2026). Le site y marche quand même, par `?flux=1`, mais chaque fichier passe alors par notre serveur. L'ajouter à la règle du seau privé rend la voie directe à cette adresse.
+  - ⚠️ Une page ne doit jamais **suivre** la redirection de `/api/media/:id` par `fetch` : l'API étant à une autre adresse, le stockage reçoit `Origin: null` et refuse. Elle demande `?adresse=1`.
 - **Politique de sécurité du web** (`vite.config.ts`, liste `SEAUX_MEDIAS`). Elle autorise chaque seau **par son adresse exacte**, jamais `*.r2.dev`, que n'importe qui peut ouvrir. ⚠️ Une adresse oubliée dans cette liste casse les images **sur le web seulement** (le mobile n'a pas cette liste), sans aucune erreur côté serveur.
 
 ## Les outils de contrôle

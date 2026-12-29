@@ -22,8 +22,10 @@ const consultationSchema = z
       .regex(/^[0-9a-f]{32}$/)
       .optional(),
   })
-  // Une copie qui sort porte toujours son code ; une lecture n'en a pas.
-  .refine((d) => (d.action === "CONSULTATION") === (d.codeTrace === undefined));
+  // Une copie qui sort porte toujours son code. Une lecture en porte un quand
+  // l'aperçu l'affiche (photo sensible, 29/12/2026) : l'empreinte écrite sur sa
+  // diagonale renvoie alors à qui regardait, même sur une photo de l'écran.
+  .refine((d) => d.action === "CONSULTATION" || d.codeTrace !== undefined);
 
 /**
  * POST /api/documents-sensibles/consultations — la TRACE d'un document

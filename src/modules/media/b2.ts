@@ -193,6 +193,39 @@ export async function readFromB2(relativeUrl: string): Promise<Buffer> {
   return Buffer.from(bytes);
 }
 
+/** Un objet qu'on fait passer sans le garder en mémoire. */
+export interface FluxObjet {
+  corps: ReadableStream<Uint8Array>;
+  /** Le nombre d'octets de CE corps (un morceau, si un morceau était demandé). */
+  longueur?: number;
+  /** « bytes a-b/total », présent seulement pour un morceau. */
+  morceau?: string;
+}
+
+/**
+ * Lit un objet EN FLUX : quelques dizaines de Kio en mémoire, même pour un
+ * fichier de 500 Mo. `plage` est l'en-tête `Range` du client, passé tel quel au
+ * stockage, qui sait le lire. `signal` arrête la lecture si le client s'en va.
+ */
+export async function fluxDepuisB2(
+  relativeUrl: string,
+  o: { plage?: string; signal?: AbortSignal } = {},
+): Promise<FluxObjet> {
+  const out = await getB2().send(
+    new GetObjectCommand({
+      Bucket: ciblePrivee().bucket,
+      Key: fullKey(relativeUrl),
+      ...(o.plage ? { Range: o.plage } : {}),
+    }),
+    { abortSignal: o.signal },
+  );
+  return {
+    corps: out.Body!.transformToWebStream() as ReadableStream<Uint8Array>,
+    longueur: out.ContentLength,
+    morceau: out.ContentRange,
+  };
+}
+
 // Supprime un objet. "Best-effort" : on ne fait pas échouer l'opération
 // métier si le fichier est déjà absent (idempotence de suppression).
 export async function deleteFromB2(relativeUrl: string): Promise<void> {

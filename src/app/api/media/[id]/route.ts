@@ -11,6 +11,7 @@ import {
   servableEnLigne,
   getSignedDownloadUrl,
   deleteStored,
+  ouvrirFlux,
   useCloudStorage as stockageNuage,
 } from "@/modules/media/storage";
 import { peutVoirStatutsDe } from "@/lib/statut-visibilite";
@@ -142,18 +143,20 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
      * devient une ÉCONOMIE de bande passante, plus une condition de bon
      * fonctionnement.
      *
-     * ⚠️ ET SEULEMENT SOUS UN PLAFOND DE TAILLE. Servir nous-mêmes, c'est payer
-     * la bande passante deux fois et charger le fichier en mémoire. Un accueil
-     * fait au plus 5 Mo ; au-delà de 8, on redirige quand même — un client qui
-     * demanderait à faire transiter des vidéos par le serveur ne doit pas
-     * pouvoir l'obtenir juste en ajoutant un paramètre.
+     * 🐛 PLUS DE PLAFOND DE TAILLE (29/12/2026, user : « le téléchargement
+     * refuse, même pour des documents non sensibles »). Au-delà de 8 Mo cette
+     * voie redirigeait quand même. Or depuis que l'API a sa propre adresse
+     * (05/12/2026), la redirection d'un `fetch` arrive au stockage avec
+     * `Origin: null`, qu'il refuse TOUJOURS : tout fichier de plus de 8 Mo était
+     * donc impossible à télécharger sur le web. Le plafond protégeait la
+     * mémoire ; le fichier passe maintenant EN FLUX (`ouvrirFlux`), et la voie
+     * normale reste le direct (`?adresse=1`, ci-dessous).
      */
-    const PLAFOND_FLUX_OCTETS = 8 * 1024 * 1024;
-    const parFlux =
-      req.nextUrl.searchParams.get("flux") === "1" && media.sizeBytes <= PLAFOND_FLUX_OCTETS;
+    const externe = /^https?:\/\//i.test(media.url);
+    const parFlux = req.nextUrl.searchParams.get("flux") === "1" && !externe;
 
     // Si l'URL du média est une URL HTTP/HTTPS externe (ex: hébergée sur un serveur distant ou transmise via l'API)
-    if (!parFlux && /^https?:\/\//i.test(media.url)) {
+    if (externe) {
       return NextResponse.redirect(media.url, {
         status: 302,
         headers: { "Cache-Control": "public, max-age=86400" },
@@ -178,6 +181,19 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
     const forceDownload = req.nextUrl.searchParams.get("download") === "1";
     const safeName = encodeURIComponent(media.filename || `fichier-${media.id}`);
+
+    /*
+     * `?adresse=1` — « DIS-MOI OÙ IL EST, J'IRAI LE CHERCHER » (29/12/2026).
+     *
+     * La même adresse signée que la redirection, mais dans la réponse : la page
+     * la demande alors elle-même, avec SON origine, que la règle du stockage
+     * peut reconnaître. Le fichier ne passe pas par ce serveur. Une origine qui
+     * n'est pas dans la règle échoue tout de suite, et la page prend `?flux=1`.
+     */
+    if (req.nextUrl.searchParams.get("adresse") === "1") {
+      const adresse = await getSignedDownloadUrl(media.url).catch(() => null);
+      return NextResponse.json({ adresse }, { headers: { "Cache-Control": "no-store" } });
+    }
 
     // ---- Backend cloud (Backblaze B2) : redirection vers une URL présignée.
     if (!parFlux && stockageNuage()) {
@@ -217,6 +233,27 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
     // ---- Lecture par ce serveur : disque local, ou repli `?flux=1` du nuage.
     try {
+      if (parFlux) {
+        const flux = await ouvrirFlux(media.url, media.espace, {
+          plage: req.headers.get("range") ?? undefined,
+          signal: req.signal,
+        });
+        if (flux) {
+          const enLigne = servableEnLigne(media.mimeType);
+          return new Response(flux.corps, {
+            status: flux.morceau ? 206 : 200,
+            headers: {
+              "Content-Type": enLigne ? media.mimeType : "application/octet-stream",
+              ...(flux.longueur !== undefined ? { "Content-Length": String(flux.longueur) } : {}),
+              ...(flux.morceau ? { "Content-Range": flux.morceau } : {}),
+              "Accept-Ranges": "bytes",
+              "Cache-Control": "private, max-age=86400",
+              "Content-Disposition": `${forceDownload || !enLigne ? "attachment" : "inline"}; filename*=UTF-8''${safeName}`,
+              "X-Content-Type-Options": "nosniff",
+            },
+          });
+        }
+      }
       // ⚠️ AVEC SON ESPACE : un fichier du bucket ouvert n'est pas dans le bucket
       // privé, et le chercher là rendrait « fichier manquant » pour un fichier
       // parfaitement en place.

@@ -7,6 +7,8 @@ import {
   uploadToB2,
   getB2SignedUrl,
   readFromB2,
+  fluxDepuisB2,
+  type FluxObjet,
   deleteFromB2,
   effacerToutesLesVersionsB2,
 } from "./b2";
@@ -288,6 +290,20 @@ export async function readStored(
   // Empêche toute traversée de répertoire.
   const safe = path.normalize(relativeUrl).replace(/^(\.\.(\/|\\|$))+/, "");
   return fs.readFile(path.join(storageRoot(), safe));
+}
+
+/**
+ * Le fichier du seau privé, en flux — ou `null` quand il n'y est pas (disque
+ * local, bucket ouvert) : l'appelant le lit alors par `readStored`.
+ */
+export async function ouvrirFlux(
+  relativeUrl: string,
+  espace: string | null,
+  o: { plage?: string; signal?: AbortSignal } = {},
+): Promise<FluxObjet | null> {
+  if (espace === "public" && publicConfigure()) return null;
+  if (!useCloudStorage()) return null;
+  return fluxDepuisB2(relativeUrl, o);
 }
 
 /**
