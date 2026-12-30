@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { creerMessage } from "@/modules/messaging/envoi";
 import { findOrCreateDirectConversation } from "@/modules/messaging/access";
 import { livrerMessagesOfficiels } from "@/lib/salle-temps-reel";
-import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { estSensUnique, TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
 import { trouverCompteOfficiel } from "./compte-officiel";
 import { copieDuMedia, mediaDeConsole } from "./medias";
 import { languesManquantes, nettoyerTraductions, texteDans, type Traductions } from "./langues-contenu";
@@ -260,7 +260,7 @@ export async function envoyerBienvenue(userId: string, livrer = true): Promise<s
     const officiel = await trouverCompteOfficiel();
     if (!officiel || officiel.id === userId) return [];
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { isDelete: true, exclus: true, typeCompte: true, langue: true } });
-    if (!u || u.isDelete || u.exclus === 1 || u.typeCompte === TYPE_COMPTE_OFFICIEL) return [];
+    if (!u || u.isDelete || u.exclus === 1 || estSensUnique(u.typeCompte)) return [];
 
     // La réservation : une clé par compte, l'unicité de la base tranche.
     try {

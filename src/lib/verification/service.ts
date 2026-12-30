@@ -1,7 +1,10 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { MOTIF, sendOtpEmail, type MotifCourriel } from "@/lib/mailer";
+import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { livrerMessagesOfficiels } from "@/lib/salle-temps-reel";
 import { findOrCreateDirectConversation } from "@/modules/messaging/access";
+import { textesDuCode } from "./textes-code";
 import {
   CANAL,
   LIVRAISON,
@@ -142,7 +145,7 @@ export async function emettreCode(params: {
   // L'expéditeur d'un message Alanya : le compte qui porte la clé API.
   const compte = await prisma.developerAccount.findUnique({
     where: { id: developerId },
-    select: { userId: true },
+    select: { userId: true, nom: true },
   });
   if (!compte) return { ok: false, motif: "COMPTE_INTROUVABLE" };
 
@@ -196,7 +199,7 @@ export async function emettreCode(params: {
     destination,
     code,
     politique.dureeSecondes / 60,
-    compte.userId,
+    { userId: compte.userId, nom: compte.nom ?? "Alanya Work" },
     { motif: MOTIF_DE_LA_FINALITE[finalite] ?? MOTIF.VALIDATION_CONTACT, langue: params.langue },
   );
 
@@ -233,17 +236,23 @@ async function livrer(
   destination: string,
   code: string,
   dureeMinutes: number,
-  expediteurId: string,
+  enseigne: { userId: string; nom: string },
   courriel: { motif: MotifCourriel; langue?: string | null },
 ): Promise<{ remis: boolean; detail?: string }> {
   if (canal === CANAL.EMAIL) {
     return sendOtpEmail(destination, code, Math.round(dureeMinutes), courriel);
   }
 
-  // Canal Alanya : message dans la conversation directe avec le destinataire.
+  /*
+   * Canal Alanya : UN SEUL EXPÉDITEUR pour tous les codes, le compte officiel
+   * (réunion du 30/12/2026, A3 et A4). La personne reconnaît toujours le même
+   * fil, elle ne peut pas y répondre, et aucune enseigne n'ouvre par là une
+   * conversation avec elle. Le nom de l'enseigne est dans le message : on doit
+   * savoir pour qui on tape un code.
+   */
   const destinataire = await prisma.user.findFirst({
-    where: { OR: [{ publicNumber: destination }, { mobile: destination }] },
-    select: { id: true },
+    where: { OR: [{ publicNumber: destination }, { mobile: destination }], isDelete: false },
+    select: { id: true, langue: true },
   });
   if (!destinataire) {
     // ⚠️ ÉCHEC EXPLICITE, et c'est le cœur du défaut corrigé. L'ancienne route
@@ -252,16 +261,24 @@ async function livrer(
     // code parti, l'utilisateur attendait indéfiniment, et rien ne le signalait.
     return { remis: false, detail: "Aucun compte Alanya pour cette destination" };
   }
-  if (destinataire.id === expediteurId) {
+  const officiel = await prisma.user.findFirst({
+    where: { typeCompte: TYPE_COMPTE_OFFICIEL, isDelete: false },
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
+  });
+  const expediteurId = officiel?.id ?? enseigne.userId;
+  if (destinataire.id === expediteurId || destinataire.id === enseigne.userId) {
     return { remis: false, detail: "Destination identique à l'expéditeur" };
   }
 
   try {
     const conv = await findOrCreateDirectConversation(expediteurId, destinataire.id);
-    const texte = `Votre code de vérification Alanya est : ${code}. Il expire dans ${Math.round(dureeMinutes)} minutes.`;
+    const textes = textesDuCode(destinataire.langue ?? courriel.langue);
+    const texte = textes.message(code, enseigne.nom.replace(/[[\]]/g, ""), Math.round(dureeMinutes));
 
-    await prisma.message.create({
+    const message = await prisma.message.create({
       data: { convId: conv.id, senderId: expediteurId, content: texte, type: "TEXT", status: "SENT" },
+      select: { id: true },
     });
 
     /*
@@ -277,7 +294,7 @@ async function livrer(
     await prisma.conversation.update({
       where: { id: conv.id },
       data: {
-        lastMessage: "🔐 Code de vérification",
+        lastMessage: textes.apercu,
         lastMessageAt: new Date(),
         lastMessageSenderID: expediteurId,
         lastMessageType: 0,
@@ -285,6 +302,7 @@ async function livrer(
       },
     });
 
+    if (officiel) await livrerMessagesOfficiels([message.id], textes.apercu);
     return { remis: true };
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);

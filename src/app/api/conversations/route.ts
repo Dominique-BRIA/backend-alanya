@@ -12,7 +12,7 @@ import { nomAffichage } from "@/lib/display-name.mjs";
 import { apercuMessage } from "@/lib/message-payload.mjs";
 import { avatarPublicUrl } from "@/lib/avatar";
 import { nouveauCodeLien } from "@/lib/groupe-adhesion";
-import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { estSensUnique } from "@/lib/compte-officiel.mjs";
 import { preparerBadges } from "@/lib/badges";
 
 // Convertit le type entier (BD) en string (API)
@@ -185,12 +185,13 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
        */
       e2eeActif: conv.e2eeActif,
       /*
-       * Un fil avec le compte officiel « Alanya Work » : on n'y répond pas.
+       * Un fil avec un compte à sens unique (« Alanya Work », ou le suivi de
+       * dossier d'une organisation) : on n'y répond pas.
        * Le client remplace alors la saisie par un bandeau et masque l'appel.
        * FACULTATIF : un client ancien l'ignore, et le serveur refuse quand
        * même ses envois (`COMPTE_OFFICIEL`).
        */
-      officiel: !conv.isGroup && others.some((o) => o.user.typeCompte === TYPE_COMPTE_OFFICIEL),
+      officiel: !conv.isGroup && others.some((o) => estSensUnique(o.user.typeCompte)),
       /*
        * Le badge à dessiner à côté du nom (`{ type, image, libelle }` ou
        * null), décidé par le serveur — `src/lib/badges.ts`. Le client affiche

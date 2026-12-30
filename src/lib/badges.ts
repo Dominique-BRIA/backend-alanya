@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { TYPE_COMPTE_OFFICIEL, TYPE_COMPTE_ORGANISATION } from "@/lib/compte-officiel.mjs";
 import { TYPE_COMPTE_ENSEIGNE } from "@/lib/developer/enseignes";
 
 /**
@@ -22,11 +22,14 @@ import { TYPE_COMPTE_ENSEIGNE } from "@/lib/developer/enseignes";
  *                  (type_compte 6, 07/11/2026). Ses messages sont envoyés par
  *                  l'API : le badge dit au destinataire qu'il parle à un
  *                  service, pas à une personne.
+ *   - `organisation` : le compte par lequel une organisation informe ses
+ *                  usagers (type_compte 7, 30/12/2026). Le client s'en sert
+ *                  aussi pour expliquer pourquoi on n'y répond pas.
  *
  * FACULTATIF POUR LE CLIENT : un client ancien ignore le champ `badge`.
  */
 
-export const TYPES_BADGE = ["officiel", "verifie", "enseigne"] as const;
+export const TYPES_BADGE = ["officiel", "verifie", "enseigne", "organisation"] as const;
 export type TypeBadge = (typeof TYPES_BADGE)[number];
 
 export type ApparenceBadge = { actif: boolean; image: string; libelle: string };
@@ -38,6 +41,7 @@ export const BADGES_PAR_DEFAUT: Record<TypeBadge, ApparenceBadge> = {
   officiel: { actif: true, image: "/badges/officiel.png", libelle: "Compte officiel" },
   verifie: { actif: true, image: "/badges/verifie.png", libelle: "Entreprise vérifiée" },
   enseigne: { actif: true, image: "/badges/enseigne.png", libelle: "Enseigne" },
+  organisation: { actif: true, image: "/badges/verifie.png", libelle: "Organisation" },
 };
 
 export const apparenceSchema = z.object({
@@ -85,6 +89,7 @@ type CompteBadge = {
 export function typeBadge(u: CompteBadge, maintenant = new Date()): TypeBadge | null {
   if (u.typeCompte === TYPE_COMPTE_OFFICIEL) return "officiel";
   if (u.typeCompte === TYPE_COMPTE_ENSEIGNE) return "enseigne";
+  if (u.typeCompte === TYPE_COMPTE_ORGANISATION) return "organisation";
   if (
     u.verificationStatut === VERIFICATION_ACCORDEE &&
     (!u.verifieJusqua || u.verifieJusqua > maintenant)

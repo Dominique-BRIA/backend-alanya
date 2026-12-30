@@ -6,7 +6,7 @@ import { publicNumberSchema } from "@/lib/validation";
 import { nomAffichage } from "@/lib/display-name.mjs";
 import { avatarPublicUrl } from "@/lib/avatar";
 import { areBlocked } from "@/lib/blocking";
-import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { TYPES_SENS_UNIQUE } from "@/lib/compte-officiel.mjs";
 
 export async function OPTIONS() {
   return new Response(null, {
@@ -60,7 +60,7 @@ async function rechercher(userId: string, brut: string) {
             ],
           }),
       id: { not: userId },
-      typeCompte: { not: TYPE_COMPTE_OFFICIEL },
+      typeCompte: { notIn: TYPES_SENS_UNIQUE },
       isDelete: false,
       exclus: 0,
     },

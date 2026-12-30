@@ -25,7 +25,7 @@ import { nomAffichage } from "./src/lib/display-name.mjs";
 import { placesMaxPour } from "./src/lib/places-appel.mjs";
 import { MEMBRE_ACTIF } from "./src/lib/appartenance.mjs";
 import { ADMINS_SEULS, enSourdinePour, refusAnnonce } from "./src/lib/groupe-droits.mjs";
-import { ecritureVersOfficiel, MESSAGE_REFUS_OFFICIEL, TYPE_COMPTE_OFFICIEL } from "./src/lib/compte-officiel.mjs";
+import { ecritureVersOfficiel, estSensUnique, MESSAGE_REFUS_OFFICIEL } from "./src/lib/compte-officiel.mjs";
 // Le cache de lecture. Redis absent ou en panne : ces fonctions interrogent la
 // base exactement comme le faisait le code qu'elles remplacent — voir
 // `src/lib/cache-redis.mjs` pour la raison de chaque choix.
@@ -3422,7 +3422,7 @@ async function handleCallRing(ws, msg) {
      * « refusé » en son nom, l'état que les clients savent déjà traiter : ils
      * raccrochent aussitôt au lieu de sonner dans le vide jusqu'au délai.
      */
-    if (cible?.typeCompte === TYPE_COMPTE_OFFICIEL) {
+    if (estSensUnique(cible?.typeCompte)) {
       ws.send(
         JSON.stringify({
           type: "call_state",
@@ -6046,12 +6046,12 @@ function pontVersPersonnes(res, corps) {
  * Même livraison que `handleSend`, sans l'écho à l'expéditeur : personne
  * n'est connecté sous le compte officiel.
  */
-async function livrerMessageOfficiel(messageId) {
+async function livrerMessageOfficiel(messageId, apercu = null) {
   const m = await prisma.message.findUnique({
     where: { id: messageId },
     include: { media: true, sender: { select: { typeCompte: true, nom: true, pseudo: true } } },
   });
-  if (!m || m.sender?.typeCompte !== TYPE_COMPTE_OFFICIEL) return false;
+  if (!m || !estSensUnique(m.sender?.typeCompte)) return false;
 
   const destinataires = (await participantsOf(m.convId)).filter((uid) => uid !== m.senderId);
   let statut = m.status;
@@ -6084,7 +6084,9 @@ async function livrerMessageOfficiel(messageId) {
         senderId: m.senderId,
         convId: m.convId,
         convTitle: nom,
-        preview: m.type === "TEXT" ? (m.content ?? "").slice(0, 120) : apercuStructure(m.type, m.content ?? null),
+        preview:
+          apercu ??
+          (m.type === "TEXT" ? (m.content ?? "").slice(0, 120) : apercuStructure(m.type, m.content ?? null)),
         messageType: m.type,
       }).catch(() => {});
     }
@@ -6092,7 +6094,11 @@ async function livrerMessageOfficiel(messageId) {
   return true;
 }
 
-/** La porte des MESSAGES OFFICIELS : `{ messageIds: [...] }` → livrés un à un. */
+/**
+ * La porte des MESSAGES OFFICIELS : `{ messageIds: [...], apercu? }` → livrés un
+ * à un. `apercu` remplace le texte dans la notification : un code de sécurité ne
+ * doit pas s'afficher sur un écran verrouillé.
+ */
 async function pontLivrerOfficiel(res, corps) {
   const ids = Array.isArray(corps?.messageIds)
     ? [...new Set(corps.messageIds.filter((id) => typeof id === "string" && id !== ""))]
@@ -6101,10 +6107,11 @@ async function pontLivrerOfficiel(res, corps) {
     pontRepond(res, 400, { erreur: "BAD_IDS" });
     return;
   }
+  const apercu = typeof corps?.apercu === "string" && corps.apercu !== "" ? corps.apercu.slice(0, 120) : null;
   let livres = 0;
   for (const id of ids) {
     try {
-      if (await livrerMessageOfficiel(id)) livres++;
+      if (await livrerMessageOfficiel(id, apercu)) livres++;
     } catch (e) {
       console.error(`[pont] livraison officielle ${id} :`, e?.message ?? e);
     }

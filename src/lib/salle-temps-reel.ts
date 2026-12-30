@@ -407,14 +407,16 @@ export async function previensDemandeInvitation(params: {
  * compte officiel — voir `PONT_CHEMIN_OFFICIEL` dans `ws-server.mjs`. Rend le
  * nombre de messages remis au pont ; `0` s'il est injoignable : les messages
  * sont écrits, ils s'afficheront à la prochaine ouverture de l'application.
+ *
+ * `apercu` remplace le texte du message dans la notification.
  */
-export async function livrerMessagesOfficiels(messageIds: string[]): Promise<number> {
+export async function livrerMessagesOfficiels(messageIds: string[], apercu?: string): Promise<number> {
   if (messageIds.length === 0) return 0;
   if (PAR_RESEAU && !SECRET_PONT) return 0;
   let livres = 0;
   for (let i = 0; i < messageIds.length; i += 500) {
     try {
-      const corps = JSON.stringify({ messageIds: messageIds.slice(i, i + 500) });
+      const corps = JSON.stringify({ messageIds: messageIds.slice(i, i + 500), apercu });
       const reponse = PAR_RESEAU
         ? await viaReseau(corps, CHEMIN_PONT_OFFICIEL)
         : await viaSocket(corps, CHEMIN_PONT_OFFICIEL);

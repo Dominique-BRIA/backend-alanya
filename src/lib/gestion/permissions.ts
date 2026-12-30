@@ -61,6 +61,8 @@ const PERMISSIONS_ADMIN = [
   // Enseignes de l'API développeur : valider, refuser, suspendre (19/12/2026)
   "enseignes.read",
   "enseignes.decide",
+  // Les avis de suivi de dossier envoyés par l'API (30/12/2026)
+  "dossiers.read",
   // Stickers
   "stickers.read",
   "stickers.write",
@@ -77,6 +79,8 @@ const PERMISSIONS_SUPER_ADMIN_SEUL = [
   // La liste des vérifications et leur journal, SANS les résultats : quelqu'un
   // d'autre que les vérificateurs doit pouvoir lire qui a vérifié quoi.
   "empreintes.read",
+  // Une clé de suivi de dossier fait parler N'IMPORTE QUELLE organisation.
+  "dossiers.cles",
   "users.socle",
   // Le nombre de sessions web d'un compte (10/12/2026).
   "users.sessions",

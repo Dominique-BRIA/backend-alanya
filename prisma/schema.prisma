@@ -174,6 +174,8 @@ model User {
   defisConnexion DefiConnexion[]
   consultationsDocuments DocumentConsultation[]
   effacements      EffacementAppareil[]
+  emetteurDe       OrganisationEmetteur?
+  avisDossiers     DossierAvis[]
   fonctionsGestion GestionFonction[]
 
   // --- F6 : Exclusion de compte ---
@@ -2368,6 +2370,9 @@ model Company {
 
   Factures Facture[]
 
+  emetteur     OrganisationEmetteur?
+  avisDossiers DossierAvis[]
+
   Users                User[]
   Admins               Admin[]
   Agences              Agence[]
@@ -4443,4 +4448,57 @@ model EffacementAppareil {
 
   @@id([userId, deviceId])
   @@map("effacement_appareil")
+}
+
+/// Une clé de l'API de la plateforme (suivi de dossier). Créée dans la console
+/// d'administration ; n'appartient ni à une organisation ni à une enseigne.
+model ClePlateforme {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nom        String    @db.VarChar(80)
+  empreinte  String    @unique @db.VarChar(64)
+  prefixe    String    @db.VarChar(20)
+  actif      Boolean   @default(true)
+  creeePar   String    @map("creee_par") @db.VarChar(120)
+  creeeLe    DateTime  @default(now()) @map("creee_le") @db.Timestamptz
+  utiliseeLe DateTime? @map("utilisee_le") @db.Timestamptz
+
+  avis DossierAvis[]
+
+  @@map("cle_plateforme")
+}
+
+/// Le compte à sens unique (type 7) au nom duquel une organisation informe.
+model OrganisationEmetteur {
+  idCompany Int     @id @map("id_company")
+  company   Company @relation(fields: [idCompany], references: [idCompany], onDelete: Cascade)
+  userId    String  @unique @map("user_id") @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("organisation_emetteur")
+}
+
+/// Un avis de suivi de dossier envoyé à une personne.
+model DossierAvis {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cleId        String?        @map("cle_id") @db.Uuid
+  cle          ClePlateforme? @relation(fields: [cleId], references: [id], onDelete: SetNull)
+  /// L'identifiant donné par l'appelant : le même deux fois = un seul message.
+  idClient     String?        @map("id_client") @db.VarChar(100)
+  evenement    String         @db.VarChar(20)
+  reference    String?        @db.VarChar(60)
+  idCompany    Int            @map("id_company")
+  company      Company        @relation(fields: [idCompany], references: [idCompany], onDelete: Cascade)
+  organisation String         @db.VarChar(100)
+  unite        String         @db.VarChar(100)
+  service      String         @db.VarChar(100)
+  versService  String?        @map("vers_service") @db.VarChar(100)
+  piece        String?        @db.VarChar(200)
+  userId       String         @map("user_id") @db.Uuid
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId    String?        @map("message_id") @db.Uuid
+  creeLe       DateTime       @default(now()) @map("cree_le") @db.Timestamptz
+
+  @@unique([cleId, idClient], map: "dossier_avis_cle_client")
+  @@index([creeLe(sort: Desc)], map: "dossier_avis_recents")
+  @@map("dossier_avis")
 }

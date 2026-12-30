@@ -33,13 +33,33 @@ import { MEMBRE_ACTIF } from "./appartenance.mjs";
  */
 export const TYPE_COMPTE_OFFICIEL = 5;
 
+/**
+ * Le compte au nom duquel une ORGANISATION informe ses usagers de l'avancement
+ * de leur dossier (30/12/2026, `src/lib/dossiers/`). Un canal à sens unique,
+ * comme le compte officiel : on reçoit, on ne répond pas. Le 6 est l'enseigne.
+ * Il n'est pas non plus dans la liste blanche du chiffrement : c'est le serveur
+ * qui écrit.
+ */
+export const TYPE_COMPTE_ORGANISATION = 7;
+
+/** Les comptes auxquels personne ne peut écrire. */
+export const TYPES_SENS_UNIQUE = [TYPE_COMPTE_OFFICIEL, TYPE_COMPTE_ORGANISATION];
+
+/**
+ * Ce type de compte n'envoie-t-il que des informations, sans réponse possible ?
+ *
+ * @param {number | null | undefined} type
+ * @returns {boolean}
+ */
+export const estSensUnique = (type) => TYPES_SENS_UNIQUE.includes(Number(type ?? -1));
+
 /** Le nom affiché du compte officiel. */
 export const NOM_COMPTE_OFFICIEL = "Alanya Work";
 
 /**
- * Cet expéditeur écrit-il au compte officiel dans un fil à deux ? Si oui,
- * l'écriture est refusée. Le compte officiel lui-même passe toujours : c'est
- * lui qui diffuse.
+ * Cet expéditeur écrit-il, dans un fil à deux, à un compte à sens unique ? Si oui,
+ * l'écriture est refusée. Ce compte lui-même passe toujours : c'est lui qui
+ * informe.
  *
  * @param {import("@prisma/client").PrismaClient} prisma
  * @param {string} convId
@@ -59,9 +79,9 @@ export async function ecritureVersOfficiel(prisma, convId, expediteurId) {
   });
   if (!conv || conv.isGroup) return false;
   const moi = conv.participants.find((p) => p.userId === expediteurId);
-  if (moi?.user?.typeCompte === TYPE_COMPTE_OFFICIEL) return false;
+  if (estSensUnique(moi?.user?.typeCompte)) return false;
   return conv.participants.some(
-    (p) => p.userId !== expediteurId && p.user?.typeCompte === TYPE_COMPTE_OFFICIEL,
+    (p) => p.userId !== expediteurId && estSensUnique(p.user?.typeCompte),
   );
 }
 
@@ -79,4 +99,4 @@ export async function estCompteOfficiel(prisma, userId) {
 
 /** Le message que lisent les clients qui ne connaissent pas encore ce refus. */
 export const MESSAGE_REFUS_OFFICIEL =
-  "Vous ne pouvez pas répondre à ce compte : seul Alanya Work peut y écrire.";
+  "Vous ne pouvez pas répondre à ce compte : il envoie seulement des informations.";

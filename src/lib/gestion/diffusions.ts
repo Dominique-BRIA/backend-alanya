@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { creerMessage } from "@/modules/messaging/envoi";
 import { findOrCreateDirectConversation } from "@/modules/messaging/access";
 import { livrerMessagesOfficiels } from "@/lib/salle-temps-reel";
-import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { TYPES_SENS_UNIQUE } from "@/lib/compte-officiel.mjs";
 import { idCompteOfficielRequis } from "./compte-officiel";
 import { copieDuMedia, mediaDeConsole } from "./medias";
 import { languesManquantes, LANGUES_CONTENU, nettoyerTraductions, texteDans, type Traductions } from "./langues-contenu";
@@ -169,7 +169,7 @@ const BASE: Prisma.UserWhereInput = {
   isDelete: false,
   exclus: 0,
   actif: 1,
-  typeCompte: { not: TYPE_COMPTE_OFFICIEL },
+  typeCompte: { notIn: TYPES_SENS_UNIQUE },
 };
 
 type ChampColonne = Exclude<Champ, "idAgence" | "idService" | "plateforme" | "build_android" | "android_sans_version">;
