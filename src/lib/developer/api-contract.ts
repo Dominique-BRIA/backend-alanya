@@ -55,6 +55,11 @@ export const CODE = {
    * l'existence d'un identifiant qui ne vous regarde pas.
    */
   MEDIA_INTERDIT: "MEDIA_FORBIDDEN",
+  /**
+   * Numéro existant : le message n'a pas pu être préparé pour le destinataire,
+   * qui n'a pas d'appareil à jour. **HTTP 409.** (30/12/2026)
+   */
+  DESTINATAIRE_SANS_APPAREIL: "RECIPIENT_NOT_READY",
   /** Fichier inconnu, ou qui n'appartient pas aux conversations de l'enseigne. **HTTP 404.** */
   MEDIA_INTROUVABLE: "MEDIA_NOT_FOUND",
   /**

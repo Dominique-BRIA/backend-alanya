@@ -52,6 +52,7 @@ export async function validateApiKey(rawKey: string) {
           select: {
             id: true,
             userId: true,
+            proprietaireId: true,
             user: { select: { exclus: true } },
             proprietaire: { select: { exclus: true } },
           },

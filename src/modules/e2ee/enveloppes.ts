@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { MEMBRE_ACTIF } from "@/lib/appartenance.mjs";
+import { after } from "next/server";
 
 /**
  * LES RÈGLES DU DÉPÔT D'ENVELOPPES — partagées par `POST /api/e2ee/enveloppes`
@@ -120,4 +121,14 @@ export async function deposerEnveloppes(params: {
       messageId: params.messageId,
     })),
   });
+
+  // Un appareil serveur parmi les destinataires (numéro lié à l'API) : il relève
+  // après la réponse. L'envoi de la personne n'attend jamais ce logiciel.
+  const pour = params.lues.map((e) => ({ userId: e.destinataireId, deviceId: e.destinataireDevice }));
+  const relever = () => import("@/lib/numero-lie/reception").then((m) => m.releverSiConcerne(pour));
+  try {
+    after(relever);
+  } catch {
+    void relever(); // hors d'une requête
+  }
 }

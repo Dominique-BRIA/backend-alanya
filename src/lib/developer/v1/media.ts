@@ -5,6 +5,7 @@ import { ok, fail } from '@/lib/http';
 import type { CleAuthentifiee } from '@/lib/developer/authentifier';
 import { CODE } from '@/lib/developer/api-contract';
 import { isAllowedMime, saveBuffer } from '@/modules/media/storage';
+import { ligneMediaServeur, rangerChiffre } from '@/lib/numero-lie/fichiers';
 
 export const CHEMIN = '/api/v1/media';
 
@@ -75,6 +76,26 @@ export async function televerser(req: NextRequest, cle: CleAuthentifiee): Promis
 
   const octets = Buffer.from(await fichier.arrayBuffer());
 
+  const dureeBrute = form.get('duration_ms');
+  const dureeMs = dureeBrute ? Number(dureeBrute) : null;
+
+  // Un numéro existant : le fichier est chiffré tout de suite, et sa clé
+  // scellée. Rien ne dort en clair en attendant l'envoi (30/12/2026).
+  if (cle.lie) {
+    try {
+      const d = await rangerChiffre(cle.userId, octets, {
+        nom: fichier.name,
+        mime: fichier.type,
+        dureeMs: Number.isFinite(dureeMs) ? dureeMs : null,
+      });
+      await prisma.mediaServeur.create({ data: ligneMediaServeur(cle.userId, d, true) });
+      return ok({ id: d.id }, 200);
+    } catch (erreur) {
+      console.error('[v1 media] échec du stockage :', erreur);
+      return fail('File upload failed.', 502, CODE.STOCKAGE_INDISPONIBLE);
+    }
+  }
+
   /*
    * L'échec de stockage rend 502 et non 500 : la requête de l'appelant était
    * bonne, c'est notre dépendance qui a lâché. La distinction lui dit de
@@ -90,8 +111,6 @@ export async function televerser(req: NextRequest, cle: CleAuthentifiee): Promis
 
   // `messaging_product` et `type` (le type MIME), envoyés comme chez Meta,
   // sont acceptés : le type est lu sur le fichier lui-même.
-  const dureeBrute = form.get('duration_ms');
-  const dureeMs = dureeBrute ? Number(dureeBrute) : null;
 
   const media = await prisma.mediaFile.create({
     data: {

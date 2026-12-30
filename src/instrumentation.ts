@@ -90,6 +90,41 @@ export async function register() {
   }, 30_000).unref?.();
 
   /*
+   * LES WEBHOOKS ET LES NUMÉROS LIÉS (30/12/2026) : les envois à réessayer
+   * toutes les 5 secondes (le premier réessai est dû après 10), le reste
+   * toutes les 30.
+   */
+  const { traiterLivraisonsDues } = await import("@/lib/developer/livraisons.mjs");
+  const { prisma } = await import("@/lib/prisma");
+  let livraisonsEnCours = false;
+  setInterval(() => {
+    if (livraisonsEnCours) return;
+    livraisonsEnCours = true;
+    traiterLivraisonsDues(prisma)
+      .catch((e: unknown) => console.error("[webhook] réessais :", e))
+      .finally(() => {
+        livraisonsEnCours = false;
+      });
+  }, 5_000).unref?.();
+  const { entretenirAppareils } = await import("@/lib/numero-lie/appareil");
+  const { releverEnAttente } = await import("@/lib/numero-lie/reception");
+  const { purgerFichiers } = await import("@/lib/numero-lie/fichiers");
+  const { alerterProprietaires } = await import("@/lib/numero-lie/alertes");
+  let entretienEnCours = false;
+  setInterval(() => {
+    if (entretienEnCours) return;
+    entretienEnCours = true;
+    entretenirAppareils()
+      .then(releverEnAttente)
+      .then(purgerFichiers)
+      .then(alerterProprietaires)
+      .catch((e) => console.error("[numéro lié] entretien :", e))
+      .finally(() => {
+        entretienEnCours = false;
+      });
+  }, 30_000).unref?.();
+
+  /*
    * LES PURGES DE LA CONSOLE, une fois par heure : chacune décide elle-même si
    * son dernier passage automatique date de plus d'un jour.
    */

@@ -6046,12 +6046,12 @@ function pontVersPersonnes(res, corps) {
  * Même livraison que `handleSend`, sans l'écho à l'expéditeur : personne
  * n'est connecté sous le compte officiel.
  */
-async function livrerMessageOfficiel(messageId, apercu = null) {
+async function livrerMessageOfficiel(messageId, { apercu = null, logiciel = false } = {}) {
   const m = await prisma.message.findUnique({
     where: { id: messageId },
     include: { media: true, sender: { select: { typeCompte: true, nom: true, pseudo: true } } },
   });
-  if (!m || !estSensUnique(m.sender?.typeCompte)) return false;
+  if (!m || (!logiciel && !estSensUnique(m.sender?.typeCompte))) return false;
 
   const destinataires = (await participantsOf(m.convId)).filter((uid) => uid !== m.senderId);
   let statut = m.status;
@@ -6061,6 +6061,8 @@ async function livrerMessageOfficiel(messageId, apercu = null) {
   }
   const serialise = { ...(await serializeMessage(m, m.media)), status: statut };
   for (const uid of destinataires) sendTo(uid, { type: "message", message: serialise });
+  // Écrit par le logiciel d'un numéro lié : ses propres appareils l'affichent aussi.
+  if (logiciel) sendTo(m.senderId, { type: "message", message: serialise });
 
   if (isPushEnabled()) {
     const nom = nomAffichage(m.sender) ?? "Alanya Work";
@@ -6111,7 +6113,7 @@ async function pontLivrerOfficiel(res, corps) {
   let livres = 0;
   for (const id of ids) {
     try {
-      if (await livrerMessageOfficiel(id, apercu)) livres++;
+      if (await livrerMessageOfficiel(id, { apercu, logiciel: corps?.logiciel === true })) livres++;
     } catch (e) {
       console.error(`[pont] livraison officielle ${id} :`, e?.message ?? e);
     }

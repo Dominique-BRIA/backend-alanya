@@ -34,7 +34,10 @@ export type CodeSysteme =
   | "capture_ecran"
   // « X a rejoint le groupe par son lien » (18/11/2026) ; avec `actor`
   // quand un admin a accepté la demande. Même règle.
-  | "member_joined_link";
+  | "member_joined_link"
+  // « X utilise un logiciel qui peut lire et envoyer des messages dans cette
+  // discussion » (30/12/2026), posé par `src/lib/numero-lie/avis.ts`.
+  | "numero_logiciel";
 
 /**
  * Dépose un message système dans une conversation.

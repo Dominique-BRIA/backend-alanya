@@ -42,6 +42,8 @@ export async function listerEnseignes(statutBrut: string | null, rechercheBrute:
       take: PAR_PAGE,
       select: {
         id: true,
+        userId: true,
+        proprietaireId: true,
         nom: true,
         statut: true,
         motif: true,
@@ -86,6 +88,8 @@ export async function listerEnseignes(statutBrut: string | null, rechercheBrute:
       id: l.id,
       nom: l.nom ?? "",
       numero: l.user.publicNumber,
+      /** L'API écrit avec le numéro de la personne, et lit ses discussions à deux. */
+      numeroExistant: l.userId === l.proprietaireId,
       statut: l.statut,
       motif: l.motif,
       creeLe: l.createdAt.toISOString(),

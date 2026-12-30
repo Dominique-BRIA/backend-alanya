@@ -176,6 +176,9 @@ model User {
   effacements      EffacementAppareil[]
   emetteurDe       OrganisationEmetteur?
   avisDossiers     DossierAvis[]
+  appareilServeur  AppareilServeur?
+  mediasServeur    MediaServeur[]
+  avisNumeroApi    NumeroApiAvis[]
   fonctionsGestion GestionFonction[]
 
   // --- F6 : Exclusion de compte ---
@@ -1114,6 +1117,8 @@ model Conversation {
 
   demandesAdhesion DemandeAdhesion[]
 
+  avisNumeroApi NumeroApiAvis[]
+
   @@map("conversation")
 }
 
@@ -1570,6 +1575,7 @@ model MediaFile {
   accueilsRepondeur         RepondeurAccueil[]
   /// L'envoi en morceaux dont ce média est l'aboutissement.
   envoisMorceaux            EnvoiMorceaux[]
+  serveur                   MediaServeur[]
 
   @@index([ownerId])
   @@index([messageId])
@@ -2969,6 +2975,7 @@ model DeveloperAccount {
   apiKeys       ApiKey[]
   logs          DeveloperApiLog[]
   webhooks      DeveloperWebhook?
+  livraisons    WebhookLivraison[]
   verifications Verification[]
 
   @@index([proprietaireId], map: "developer_accounts_proprietaire_idx")
@@ -3085,6 +3092,10 @@ model DeveloperWebhook {
   developer   DeveloperAccount @relation(fields: [developerId], references: [id], onDelete: Cascade)
   url         String           @db.VarChar(500)
   secretKey   String?          @map("secret_key") @db.VarChar(100)
+  /// Le propriétaire a été prévenu que son logiciel ne répond plus / que des
+  /// messages vont être perdus. Remis à nul quand tout est reçu.
+  alertePanneLe      DateTime? @map("alerte_panne_le") @db.Timestamptz
+  alerteExpirationLe DateTime? @map("alerte_expiration_le") @db.Timestamptz
   isActive    Boolean          @default(true) @map("is_active")
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -4501,4 +4512,76 @@ model DossierAvis {
   @@unique([cleId, idClient], map: "dossier_avis_cle_client")
   @@index([creeLe(sort: Desc)], map: "dossier_avis_recents")
   @@map("dossier_avis")
+}
+
+/// L'appareil serveur d'un numéro lié à l'API (30/12/2026) : ses clés, scellées
+/// avec une clé gardée hors de la base. Voir `src/lib/numero-lie/`.
+model AppareilServeur {
+  userId   String   @id @map("user_id") @db.Uuid
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId Int      @map("device_id")
+  noyau    Bytes
+  creeLe   DateTime @default(now()) @map("cree_le") @db.Timestamptz
+
+  sessions AppareilServeurSession[]
+
+  @@map("appareil_serveur")
+}
+
+model AppareilServeurSession {
+  userId   String          @map("user_id") @db.Uuid
+  appareil AppareilServeur @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  adresse  String          @db.VarChar(80)
+  etat     Bytes
+
+  @@id([userId, adresse])
+  @@map("appareil_serveur_session")
+}
+
+/// La clé scellée d'un fichier que le logiciel d'un numéro lié peut lire.
+model MediaServeur {
+  mediaId   String    @map("media_id") @db.Uuid
+  media     MediaFile @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scelle    Bytes
+  /// Téléversé par le logiciel, pour l'envoyer : le fichier s'efface à terme.
+  televerse Boolean   @default(false)
+  expireLe  DateTime  @map("expire_le") @db.Timestamptz
+
+  @@id([mediaId, userId])
+  @@index([expireLe], map: "media_serveur_expire_idx")
+  @@map("media_serveur")
+}
+
+/// Les discussions où l'on a dit qu'un logiciel peut lire et répondre.
+model NumeroApiAvis {
+  convId String       @map("conv_id") @db.Uuid
+  conv   Conversation @relation(fields: [convId], references: [id], onDelete: Cascade)
+  userId String       @map("user_id") @db.Uuid
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creeLe DateTime     @default(now()) @map("cree_le") @db.Timestamptz
+
+  @@id([convId, userId])
+  @@map("numero_api_avis")
+}
+
+/// Un message à remettre au webhook d'une enseigne. Voir `livraisons.mjs`.
+model WebhookLivraison {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  developerId   String           @map("developer_id") @db.Uuid
+  developer     DeveloperAccount @relation(fields: [developerId], references: [id], onDelete: Cascade)
+  messageId     String           @map("message_id") @db.Uuid
+  /// Scellé ; vidé dès que le message est reçu.
+  corps         Bytes?
+  essais        Int              @default(0)
+  prochainEssai DateTime         @default(now()) @map("prochain_essai") @db.Timestamptz
+  dernierEchec  String?          @map("dernier_echec") @db.VarChar(120)
+  creeLe        DateTime         @default(now()) @map("cree_le") @db.Timestamptz
+  expireLe      DateTime         @map("expire_le") @db.Timestamptz
+  recuLe        DateTime?        @map("recu_le") @db.Timestamptz
+
+  @@unique([developerId, messageId])
+  @@index([expireLe], map: "webhook_livraison_expire_idx")
+  @@map("webhook_livraison")
 }

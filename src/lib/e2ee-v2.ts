@@ -243,24 +243,29 @@ export async function format2Possible(convId: string): Promise<boolean> {
   const ids = membres.map((m) => m.userId);
   if (ids.length === 0) return false;
   const depuis = new Date(Date.now() - VIVANT_MS);
-  const [cles, identites, appareils] = await Promise.all([
+  const [cles, identites, appareils, serveurs] = await Promise.all([
     prisma.e2eeCleCompte.findMany({ where: { userId: { in: ids } }, select: { userId: true } }),
     prisma.e2eeIdentite.findMany({
       where: { userId: { in: ids } },
-      select: { userId: true, derniereReleve: true, createdAt: true },
+      select: { userId: true, deviceId: true, derniereReleve: true, createdAt: true },
     }),
     prisma.appareilVersion.findMany({
       where: { userId: { in: ids }, vuLe: { gte: depuis } },
       select: { userId: true, plateforme: true, build: true },
     }),
+    prisma.appareilServeur.findMany({ where: { userId: { in: ids } }, select: { userId: true, deviceId: true } }),
   ]);
+  // L'appareil serveur d'un numéro lié n'ouvre jamais un groupe : il ne doit
+  // pas passer pour une application trop ancienne.
+  const estServeur = (i: { userId: string; deviceId: number }) =>
+    serveurs.some((s) => s.userId === i.userId && s.deviceId === i.deviceId);
   const avecCle = new Set(cles.map((c) => c.userId));
   const compter = (liste: { userId: string }[]) => {
     const n = new Map<string, number>();
     for (const l of liste) n.set(l.userId, (n.get(l.userId) ?? 0) + 1);
     return n;
   };
-  const vivantes = compter(identites.filter((i) => (i.derniereReleve ?? i.createdAt) >= depuis));
+  const vivantes = compter(identites.filter((i) => !estServeur(i) && (i.derniereReleve ?? i.createdAt) >= depuis));
   const aJour = compter(appareils.filter((a) => buildLitFormat2(a.plateforme, a.build)));
   return ids.every((u) =>
     membrePretFormat2({

@@ -4,6 +4,7 @@ import { creerMessage } from "@/modules/messaging/envoi";
 import { findOrCreateDirectConversation } from "@/modules/messaging/access";
 import { livrerMessagesOfficiels } from "@/lib/salle-temps-reel";
 import { trouverCompteOfficiel } from "@/lib/gestion/compte-officiel";
+import { accorderAppareil } from "@/lib/numero-lie/appareil";
 import { DECISIONS, type Decision } from "./etat-enseigne";
 
 /**
@@ -56,6 +57,12 @@ export async function deciderEnseigne(
   });
   if (n.count === 0) {
     throw new HttpError(409, `Cette décision n'est pas possible : l'enseigne est « ${existe.statut} ».`, "ETAT_INCOMPATIBLE");
+  }
+  // Un numéro lié : son appareil serveur naît et disparaît avec la validation.
+  // La boucle de fond le refait si ceci échoue.
+  const e = await prisma.developerAccount.findUnique({ where: { id }, select: { userId: true, proprietaireId: true } });
+  if (e && e.userId === e.proprietaireId) {
+    await accorderAppareil(e.userId).catch((err) => console.error("[numéro lié] accord", id, err));
   }
   return { id, statut: regle.vers };
 }

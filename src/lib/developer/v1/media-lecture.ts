@@ -9,6 +9,7 @@ import {
   readStored,
   useCloudStorage as stockageNuage,
 } from "@/modules/media/storage";
+import { ouvrirFichier } from "@/lib/numero-lie/fichiers";
 
 export const CHEMIN_LECTURE = "/api/v1/media/{id}";
 export const PLAFOND_LECTURE_PAR_MINUTE = 120;
@@ -48,6 +49,24 @@ export async function telecharger(id: string, cle: CleAuthentifiee): Promise<Res
   // Même réponse pour « n'existe pas » et « pas à vous » : l'identifiant d'un
   // autre ne doit rien révéler.
   if (!media || !permis) return fail("Unknown media.", 404, CODE.MEDIA_INTROUVABLE);
+  if (media.chiffre && cle.lie && !media.message?.vueUnique) {
+    // Un numéro lié : la clé de ce fichier est arrivée avec son message.
+    const f = await ouvrirFichier(cle.userId, id).catch((e) => {
+      console.error("[v1 media] fichier chiffré illisible", id, e);
+      return null;
+    });
+    if (!f) return fail("The file is no longer available.", 410, CODE.MEDIA_INTROUVABLE);
+    return new Response(new Uint8Array(f.octets), {
+      status: 200,
+      headers: {
+        "Content-Type": f.mime || "application/octet-stream",
+        "Content-Length": String(f.octets.length),
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.nom || `file-${id}`)}`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   if (media.chiffre) return fail("This media is end-to-end encrypted and cannot be downloaded.", 403, CODE.MEDIA_INTERDIT);
   if (media.message?.vueUnique) return fail("View-once media cannot be downloaded.", 403, CODE.MEDIA_INTERDIT);
 

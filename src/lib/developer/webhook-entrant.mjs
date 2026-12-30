@@ -1,5 +1,5 @@
-import { createHmac } from "node:crypto";
-import { verifierUrlWebhook } from "./url-webhook.mjs";
+import { estSensUnique } from "../compte-officiel.mjs";
+import { deposerLivraison, tenterLivraison } from "./livraisons.mjs";
 import { litContacts, litPosition } from "../message-payload.mjs";
 import { nomAffichage } from "../display-name.mjs";
 
@@ -26,11 +26,14 @@ import { nomAffichage } from "../display-name.mjs";
  *   unsupported   un message chiffré de bout en bout, un sticker, un fichier
  *                 chiffré : le serveur ne peut pas (ou ne doit pas) le lire.
  *
+ * DEPUIS LE 30/12/2026, l'envoi passe par une file (`livraisons.mjs`) : sans
+ * réponse, il est réessayé. Et une enseigne peut être LIÉE au numéro de son
+ * propriétaire : ses discussions chiffrées sont alors lues par l'appareil
+ * serveur (`src/lib/numero-lie/reception.ts`), jamais ici.
+ *
  * Ne lève jamais, et ne retarde pas l'envoi : l'appelant l'invoque avec `void`.
  */
 
-const DELAI_ENVOI_MS = 5_000;
-const ENTETE_SIGNATURE = "X-Alanya-Signature";
 const PRODUIT = "alanya";
 
 /*
@@ -40,19 +43,20 @@ const PRODUIT = "alanya";
  * enseigne toute neuve reçoit ses réponses au plus une minute après sa création.
  */
 const DUREE_CACHE_MS = 60_000;
-/** @type {{ lu: number, parCompte: Map<string, string> } | null} */
+/** @typedef {{ id: string, liee: boolean }} EnseigneDuCompte */
+/** @type {{ lu: number, parCompte: Map<string, EnseigneDuCompte> } | null} */
 let cache = null;
-/** @type {Promise<Map<string, string>> | null} */
+/** @type {Promise<Map<string, EnseigneDuCompte>> | null} */
 let enCours = null;
 
-/** @returns {Promise<Map<string, string>>} userId du compte → developerId */
+/** @returns {Promise<Map<string, EnseigneDuCompte>>} userId du compte → son enseigne */
 async function enseignesParCompte(prisma) {
   if (cache && Date.now() - cache.lu < DUREE_CACHE_MS) return cache.parCompte;
   if (!enCours) {
     enCours = prisma.developerAccount
-      .findMany({ select: { id: true, userId: true } })
+      .findMany({ select: { id: true, userId: true, proprietaireId: true } })
       .then((lignes) => {
-        const parCompte = new Map(lignes.map((l) => [l.userId, l.id]));
+        const parCompte = new Map(lignes.map((l) => [l.userId, { id: l.id, liee: l.userId === l.proprietaireId }]));
         cache = { lu: Date.now(), parCompte };
         return parCompte;
       })
@@ -66,11 +70,32 @@ async function enseignesParCompte(prisma) {
 const unixTexte = (d) => String(Math.floor(new Date(d).getTime() / 1000));
 const BOUTON = /\[([^\]]+)\]/g;
 
-function nonLu(titre, details) {
+/**
+ * @param {string} titre
+ * @param {string} details
+ * @returns {Record<string, unknown>}
+ */
+export function nonLu(titre, details) {
   return {
     type: "unsupported",
     errors: [{ code: "UNSUPPORTED_MESSAGE", title: titre, error_data: { details } }],
   };
+}
+
+/** @returns {Record<string, unknown>} */
+export function contactsMeta(contacts) {
+  return {
+    type: "contacts",
+    contacts: contacts.map((c) => ({
+      name: { formatted_name: c.name ?? c.phones[0] ?? "" },
+      phones: c.phones.map((p, i) => ({ phone: p, ...(i === 0 && c.alanyaId ? { wa_id: c.alanyaId } : {}) })),
+    })),
+  };
+}
+
+/** @returns {Record<string, unknown>} */
+export function positionMeta(p) {
+  return { type: "location", location: { latitude: p.lat, longitude: p.lng, ...(p.label ? { name: p.label } : {}) } };
 }
 
 /** Le corps propre au type, au format de Meta. */
@@ -122,18 +147,12 @@ async function corpsDuMessage(prisma, m, conv, numeroEnseigne, enseigneUserId) {
     case "CONTACT": {
       const contacts = litContacts(m.content);
       if (!contacts) return null;
-      return {
-        type: "contacts",
-        contacts: contacts.map((c) => ({
-          name: { formatted_name: c.name ?? c.phones[0] ?? "" },
-          phones: c.phones.map((p, i) => ({ phone: p, ...(i === 0 && c.alanyaId ? { wa_id: c.alanyaId } : {}) })),
-        })),
-      };
+      return contactsMeta(contacts);
     }
     case "LOCATION": {
       const p = litPosition(m.content);
       if (!p) return null;
-      return { type: "location", location: { latitude: p.lat, longitude: p.lng, ...(p.label ? { name: p.label } : {}) } };
+      return positionMeta(p);
     }
     case "STICKER":
       return nonLu("Sticker", "Stickers are not available through the API.");
@@ -142,8 +161,42 @@ async function corpsDuMessage(prisma, m, conv, numeroEnseigne, enseigneUserId) {
   }
 }
 
-function signer(corps, secret) {
-  return `sha256=${createHmac("sha256", secret).update(corps, "utf8").digest("hex")}`;
+/**
+ * L'enveloppe de Meta autour d'un message reçu — une seule écriture, pour les
+ * messages en clair (ici) et pour ceux qu'ouvre l'appareil serveur.
+ *
+ * @param {{ developerId: string, compteEnseigne: string, numeroEnseigne: string | null, auteur: string,
+ *   nom: string, messageId: string, creeLe: Date, contexte: { from: string, id: string } | null,
+ *   corps: Record<string, unknown> }} o
+ */
+export function chargeMessageMeta(o) {
+  return {
+    object: "alanya_business_account",
+    entry: [
+      {
+        id: o.developerId,
+        changes: [
+          {
+            field: "messages",
+            value: {
+              messaging_product: PRODUIT,
+              metadata: { display_phone_number: o.numeroEnseigne, phone_number_id: o.compteEnseigne },
+              contacts: [{ profile: { name: o.nom }, alanya_id: o.auteur }],
+              messages: [
+                {
+                  from: o.auteur,
+                  id: o.messageId,
+                  timestamp: unixTexte(o.creeLe),
+                  ...(o.contexte && !o.corps.context ? { context: o.contexte } : {}),
+                  ...o.corps,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
 }
 
 /**
@@ -168,19 +221,34 @@ export async function notifierMessageEntrant(prisma, messageId) {
         type: true,
         content: true,
         createdAt: true,
+        expiresAt: true,
+        vueUnique: true,
         replyTo: { select: { id: true, sender: { select: { publicNumber: true } } } },
         media: { select: { id: true, mimeType: true, filename: true, chiffre: true }, orderBy: { createdAt: "asc" } },
-        sender: { select: { nom: true, pseudo: true, publicNumber: true } },
+        sender: { select: { nom: true, pseudo: true, publicNumber: true, typeCompte: true } },
         conv: { select: { isGroup: true, e2eeActif: true, participants: { select: { userId: true } } } },
       },
     });
     if (!m || m.conv.isGroup) return;
+    /*
+     * 🔴 JAMAIS CE QU'ÉCRIT LE COMPTE OFFICIEL, ni un suivi de dossier : c'est
+     * lui qui envoie les CODES DE SÉCURITÉ. Transmis au logiciel d'un numéro
+     * lié, ils lui ouvriraient les comptes de la personne (30/12/2026).
+     */
+    if (estSensUnique(m.sender.typeCompte)) return;
 
     // L'enseigne destinataire : un participant de la conversation directe qui
     // n'est pas l'auteur. Une enseigne qui s'écrit à elle-même ne se notifie pas.
     const compteEnseigne = m.conv.participants.map((p) => p.userId).find((u) => u !== m.senderId && enseignes.has(u));
     if (!compteEnseigne) return;
-    const developerId = enseignes.get(compteEnseigne);
+    const { id: developerId, liee } = enseignes.get(compteEnseigne);
+    if (liee) {
+      // Chiffrée : c'est l'appareil serveur qui la lit. Et rien ne sort tant
+      // que l'équipe n'a pas validé la liaison.
+      if (m.conv.e2eeActif) return;
+      const valide = await prisma.developerAccount.count({ where: { id: developerId, statut: "active" } });
+      if (valide === 0) return;
+    }
 
     const webhook = await prisma.developerWebhook.findFirst({ where: { developerId, isActive: true } });
     if (!webhook?.url) return;
@@ -188,54 +256,31 @@ export async function notifierMessageEntrant(prisma, messageId) {
     const enseigne = await prisma.user.findUnique({ where: { id: compteEnseigne }, select: { publicNumber: true } });
     const numeroEnseigne = enseigne?.publicNumber ?? null;
 
-    const corpsType = await corpsDuMessage(prisma, m, m.conv, numeroEnseigne, compteEnseigne);
-    if (!corpsType) return;
+    const corps = m.vueUnique
+      ? nonLu("View-once message", "View-once messages never leave Alanya.")
+      : await corpsDuMessage(prisma, m, m.conv, numeroEnseigne, compteEnseigne);
+    if (!corps) return;
 
     const auteur = m.sender.publicNumber;
-    const message = {
-      from: auteur,
-      id: m.id,
-      timestamp: unixTexte(m.createdAt),
-      ...(m.replyTo && !corpsType.context ? { context: { from: m.replyTo.sender.publicNumber, id: m.replyTo.id } } : {}),
-      ...corpsType,
-    };
-
-    const charge = {
-      object: "alanya_business_account",
-      entry: [
-        {
-          id: developerId,
-          changes: [
-            {
-              field: "messages",
-              value: {
-                messaging_product: PRODUIT,
-                metadata: { display_phone_number: numeroEnseigne, phone_number_id: compteEnseigne },
-                contacts: [{ profile: { name: nomAffichage(m.sender) ?? auteur }, alanya_id: auteur }],
-                messages: [message],
-              },
-            },
-          ],
-        },
-      ],
-    };
-
-    // Même règle que les statuts (`webhook.ts`) : sérialisé UNE fois, signé,
-    // adresse contrôlée à chaque envoi, pas de redirection, délai maximal.
-    const corps = JSON.stringify(charge);
-    const entetes = { "Content-Type": "application/json" };
-    if (webhook.secretKey) entetes[ENTETE_SIGNATURE] = signer(corps, webhook.secretKey);
-
-    const verdict = await verifierUrlWebhook(webhook.url);
-    if (!verdict.ok) return;
-
-    await fetch(verdict.url, {
-      method: "POST",
-      headers: entetes,
-      body: corps,
-      redirect: "manual",
-      signal: AbortSignal.timeout(DELAI_ENVOI_MS),
-    }).catch(() => {});
+    const livraison = await deposerLivraison(prisma, {
+      developerId,
+      messageId: m.id,
+      expireLe: m.expiresAt,
+      corps: JSON.stringify(
+        chargeMessageMeta({
+          developerId,
+          compteEnseigne,
+          numeroEnseigne,
+          auteur,
+          nom: nomAffichage(m.sender) ?? auteur,
+          messageId: m.id,
+          creeLe: m.createdAt,
+          contexte: m.replyTo ? { from: m.replyTo.sender.publicNumber, id: m.replyTo.id } : null,
+          corps,
+        }),
+      ),
+    });
+    if (livraison) await tenterLivraison(prisma, livraison);
   } catch (err) {
     console.error("[webhook entrant]", messageId, err);
   }

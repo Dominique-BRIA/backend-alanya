@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { HttpError } from "@/lib/http";
 import { generateUniquePublicNumber } from "@/lib/publicNumber";
+import { JOURS_NON_RECUS_MAX, JOURS_NON_RECUS_PAR_DEFAUT } from "@/lib/developer/livraisons.mjs";
+import { scellementPret } from "@/lib/developer/scelle.mjs";
+import { retirerAppareil } from "@/lib/numero-lie/appareil";
 import { TYPE_COMPTE_AGENT } from "@/lib/collegues";
 import { TYPE_COMPTE_CENTRE, TYPE_COMPTE_CENTRE_VOCAL } from "@/lib/ivr.mjs";
 
@@ -52,14 +55,46 @@ export const CLE_REGLAGE_DEVELOPPEUR = "developpeur";
 export const ENSEIGNES_PAR_PERSONNE_PAR_DEFAUT = 1;
 
 export async function limiteDEnseignes(): Promise<number> {
+  return (await reglageDeveloppeur()).enseignesParPersonne;
+}
+
+/** Le réglage `developpeur` de la console, complété par ses valeurs par défaut. */
+export interface ReglageDeveloppeur {
+  enseignesParPersonne: number;
+  /** Peut-on créer une enseigne avec un numéro neuf ? */
+  nouveauNumero: boolean;
+  /** Peut-on relier l'API au numéro qu'on a déjà ? (30/12/2026) */
+  numeroExistant: boolean;
+  /** Combien de jours un message non reçu par le webhook reste demandable. */
+  joursNonRecus: number;
+}
+
+export function completerReglage(v: Partial<Record<keyof ReglageDeveloppeur, unknown>> | null): ReglageDeveloppeur {
+  const entier = (x: unknown, min: number, max: number, repli: number) =>
+    typeof x === "number" && Number.isInteger(x) && x >= min && x <= max ? x : repli;
+  return {
+    enseignesParPersonne: entier(v?.enseignesParPersonne, 0, 100, ENSEIGNES_PAR_PERSONNE_PAR_DEFAUT),
+    nouveauNumero: v?.nouveauNumero !== false,
+    numeroExistant: v?.numeroExistant !== false,
+    joursNonRecus: entier(v?.joursNonRecus, 1, JOURS_NON_RECUS_MAX, JOURS_NON_RECUS_PAR_DEFAUT),
+  };
+}
+
+export async function reglageDeveloppeur(): Promise<ReglageDeveloppeur> {
   try {
     const r = await prisma.gestionReglage.findUnique({ where: { cle: CLE_REGLAGE_DEVELOPPEUR } });
-    const v = (r?.valeur as { enseignesParPersonne?: unknown } | null)?.enseignesParPersonne;
-    if (typeof v === "number" && Number.isInteger(v) && v >= 0) return v;
+    return completerReglage((r?.valeur as Record<string, unknown> | null) ?? null);
   } catch {
     // Réglage illisible : le repli, plutôt qu'une console inutilisable.
+    return completerReglage(null);
   }
-  return ENSEIGNES_PAR_PERSONNE_PAR_DEFAUT;
+}
+
+/** Les façons d'avoir une enseigne ouvertes en ce moment sur ce serveur. */
+export async function choixDeNumero(): Promise<{ nouveau: boolean; existant: boolean }> {
+  const r = await reglageDeveloppeur();
+  // Sans clé maîtresse, le serveur ne peut pas tenir les clés d'un appareil.
+  return { nouveau: r.nouveauNumero, existant: r.numeroExistant && scellementPret() };
 }
 
 /**
@@ -92,6 +127,8 @@ export async function confirmationRequise(userId: string): Promise<boolean> {
 /** Ce que la console lit d'une enseigne. */
 export const SELECTION_ENSEIGNE = {
   id: true,
+  userId: true,
+  proprietaireId: true,
   nom: true,
   statut: true,
   motif: true,
@@ -103,6 +140,8 @@ export const SELECTION_ENSEIGNE = {
 
 export function presenterEnseigne(e: {
   id: string;
+  userId: string;
+  proprietaireId: string;
   nom: string | null;
   statut: string;
   motif: string | null;
@@ -115,6 +154,8 @@ export function presenterEnseigne(e: {
     id: e.id,
     nom: e.nom ?? "",
     numero: e.user.publicNumber,
+    /** Reliée au numéro de son propriétaire, et non à un numéro neuf. */
+    numeroExistant: estLiee(e),
     clesActives: e._count.apiKeys,
     creeLe: e.createdAt.toISOString(),
     /** en_attente | active | refusee | suspendue (19/12/2026). */
@@ -140,6 +181,36 @@ export async function redemanderValidation(proprietaireId: string, enseigneId: s
     throw new HttpError(409, "Seule une enseigne refusée peut redemander sa validation.", "PAS_REFUSEE");
   }
   return prisma.developerAccount.findUniqueOrThrow({ where: { id: enseigne.id }, select: SELECTION_ENSEIGNE });
+}
+
+/**
+ * L'ENSEIGNE LIÉE À UN NUMÉRO EXISTANT (28 et 30/12/2026, demande du professeur).
+ *
+ * Son compte EST celui de son propriétaire. Il n'y a pas d'autre marque : les
+ * deux colonnes ne peuvent être égales que dans ce cas.
+ */
+export const estLiee = (e: { userId: string; proprietaireId: string }) => e.userId === e.proprietaireId;
+
+/** Relie l'API au numéro de la personne. Rien n'est envoyé ni lu avant la validation. */
+export async function lierNumeroExistant(proprietaireId: string, nom: string) {
+  const limite = await limiteDEnseignes();
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "users" WHERE "alanyaID" = ${proprietaireId}::uuid FOR UPDATE`;
+    if (await tx.developerAccount.findUnique({ where: { userId: proprietaireId }, select: { id: true } })) {
+      throw new HttpError(409, "Votre numéro est déjà relié à l'API.", "NUMERO_DEJA_LIE");
+    }
+    if ((await tx.developerAccount.count({ where: { proprietaireId } })) >= limite) {
+      throw new HttpError(
+        409,
+        `Vous avez atteint le nombre maximal d'enseignes (${limite}). Contactez l'équipe Alanya pour en ouvrir davantage.`,
+        "LIMITE_ENSEIGNES",
+      );
+    }
+    return tx.developerAccount.create({
+      data: { userId: proprietaireId, proprietaireId, nom },
+      select: SELECTION_ENSEIGNE,
+    });
+  });
 }
 
 /**
@@ -196,7 +267,7 @@ export async function enseigneDuProprietaire(
   if (!enseigneId) throw new HttpError(400, "Enseigne manquante.", "ENSEIGNE_MANQUANTE");
   const enseigne = await prisma.developerAccount.findFirst({
     where: { id: enseigneId, proprietaireId },
-    select: { id: true, userId: true, nom: true },
+    select: { id: true, userId: true, proprietaireId: true, nom: true },
   });
   if (!enseigne) throw new HttpError(404, "Enseigne introuvable.", "ENSEIGNE_INTROUVABLE");
   return enseigne;
@@ -207,8 +278,17 @@ export async function enseigneDuProprietaire(
  * compte depuis l'application, et la base emporte le reste en cascade —
  * l'enseigne, ses clés (qui cessent aussitôt de marcher), son journal, son
  * webhook, ses codes de vérification. Le compte de la personne n'est pas touché.
+ *
+ * 🔴 UNE ENSEIGNE LIÉE N'A PAS DE COMPTE À ELLE : supprimer « son » compte
+ * supprimerait celui de la personne, avec toutes ses discussions. On n'efface
+ * alors que l'enseigne et l'appareil serveur.
  */
 export async function supprimerEnseigne(proprietaireId: string, enseigneId: string) {
   const enseigne = await enseigneDuProprietaire(proprietaireId, enseigneId);
+  if (estLiee(enseigne)) {
+    await prisma.developerAccount.delete({ where: { id: enseigne.id } });
+    await retirerAppareil(proprietaireId);
+    return;
+  }
   await prisma.user.delete({ where: { id: enseigne.userId } });
 }

@@ -8,6 +8,7 @@ import { notifierStatutMessage } from '@/lib/developer/webhook';
 import { refusEnvoiEnseigne } from '@/lib/developer/etat-enseigne';
 import { findOrCreateDirectConversation } from '@/modules/messaging/access';
 import { creerMessage, type TypeMessage } from '@/modules/messaging/envoi';
+import { envoyerDepuisNumeroLie } from '@/lib/numero-lie/envoi';
 import { chargeValide, LONGUEUR_MAX_CONTENU } from '@/lib/message-payload.mjs';
 
 export const CHEMIN = '/api/v1/messages';
@@ -280,22 +281,40 @@ export async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<R
 
   // `document.filename` : le nom que verra le destinataire. Seulement sur un
   // fichier de cette enseigne (le contrôle de possession suit, dans creerMessage).
-  if (interne.nomFichier && interne.mediaIds?.[0]) {
+  if (!cle.lie && interne.nomFichier && interne.mediaIds?.[0]) {
     await prisma.mediaFile.updateMany({
       where: { id: interne.mediaIds[0], ownerId: cle.userId },
       data: { filename: interne.nomFichier },
     });
   }
 
-  const envoi = await creerMessage({
-    convId: conversation.id,
-    expediteurId: cle.userId,
-    type,
-    content: interne.contenu,
-    mediaIds: interne.mediaIds,
-  });
+  // Un numéro EXISTANT : le serveur écrit comme un appareil de plus du compte,
+  // et chiffre quand la discussion l'est (30/12/2026).
+  const envoi = cle.lie
+    ? await envoyerDepuisNumeroLie({
+        userId: cle.userId,
+        destinataireId: destinataire.id,
+        convId: conversation.id,
+        type,
+        contenu: interne.contenu,
+        mediaId: interne.mediaIds?.[0],
+        nomFichier: interne.nomFichier,
+      })
+    : await creerMessage({
+        convId: conversation.id,
+        expediteurId: cle.userId,
+        type,
+        content: interne.contenu,
+        mediaIds: interne.mediaIds,
+      });
 
   if (!envoi.ok) {
+    if (envoi.motif === 'SANS_APPAREIL') {
+      return fail('The recipient has no up-to-date device to receive this message.', 409, CODE.DESTINATAIRE_SANS_APPAREIL);
+    }
+    if (envoi.motif === 'FICHIER_INCONNU') {
+      return fail('Unknown media, expired media, or media not uploaded with this API key.', 403, CODE.MEDIA_INTERDIT);
+    }
     if (envoi.motif === 'MEDIA_ETRANGER') {
       return fail(
         'Unknown media, or media not uploaded with this API key.',
@@ -337,8 +356,8 @@ export async function envoyer(req: NextRequest, cle: CleAuthentifiee): Promise<R
   const message = envoi.message;
 
   // Notification poussée — propre à l'API : contrairement au client, personne
-  // n'est à l'écran pour la déclencher.
-  try {
+  // n'est à l'écran pour la déclencher. Un numéro lié s'en est déjà chargé.
+  if (!cle.lie) try {
     const { sendPushToUser } = await import('@/../push.mjs');
     await sendPushToUser(prisma, destinataire.id, {
       title: 'Nouveau message Alanya',

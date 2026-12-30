@@ -411,12 +411,24 @@ export async function previensDemandeInvitation(params: {
  * `apercu` remplace le texte du message dans la notification.
  */
 export async function livrerMessagesOfficiels(messageIds: string[], apercu?: string): Promise<number> {
+  return livrerParLePont(messageIds, { apercu });
+}
+
+/**
+ * Livre des messages EN CLAIR écrits par le logiciel d'un numéro lié
+ * (30/12/2026) : au correspondant, et aux appareils connectés du compte.
+ */
+export async function livrerMessagesDuLogiciel(messageIds: string[]): Promise<number> {
+  return livrerParLePont(messageIds, { logiciel: true });
+}
+
+async function livrerParLePont(messageIds: string[], options: Record<string, unknown>): Promise<number> {
   if (messageIds.length === 0) return 0;
   if (PAR_RESEAU && !SECRET_PONT) return 0;
   let livres = 0;
   for (let i = 0; i < messageIds.length; i += 500) {
     try {
-      const corps = JSON.stringify({ messageIds: messageIds.slice(i, i + 500), apercu });
+      const corps = JSON.stringify({ messageIds: messageIds.slice(i, i + 500), ...options });
       const reponse = PAR_RESEAU
         ? await viaReseau(corps, CHEMIN_PONT_OFFICIEL)
         : await viaSocket(corps, CHEMIN_PONT_OFFICIEL);

@@ -47,6 +47,7 @@ async function lireEtat(developerId: string) {
     select: {
       statut: true,
       motif: true,
+      userId: true,
       proprietaireId: true,
       proprietaire: { select: { publicNumber: true, mobile: true, email: true } },
     },
@@ -80,6 +81,13 @@ export async function refusEnvoiEnseigne(
               .filter((x): x is string => !!x)
               .some((x) => x.toLowerCase() === cible.destination.trim().toLowerCase());
       if (versSoi) return null;
+      if (e.userId === e.proprietaireId) {
+        return fail(
+          "This number is awaiting approval. It cannot send through the API until it is approved.",
+          403,
+          CODE.ENSEIGNE_EN_ATTENTE,
+        );
+      }
       return fail(
         "This business is awaiting approval. Until it is approved, it can only send to its owner's own number.",
         403,

@@ -4,6 +4,7 @@ import { fail } from "@/lib/http";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { LONGUEUR_PREFIXE, validateApiKey } from "./key-service";
 import { CODE, STATUT_TROP_DE_REQUETES } from "./api-contract";
+import { estLiee } from "./enseignes";
 
 /**
  * LA PORTE D'ENTRÉE UNIQUE DES ROUTES `/api/v1/*`.
@@ -48,6 +49,8 @@ export interface CleAuthentifiee {
   developerId: string;
   /** Le compte Alanya de l'enseigne : l'expéditeur des messages. */
   userId: string;
+  /** L'enseigne est liée au numéro de son propriétaire (`src/lib/numero-lie/`). */
+  lie: boolean;
   /** Douze premiers caractères, pour la télémétrie. Jamais la clé entière. */
   prefixe: string;
 }
@@ -58,7 +61,8 @@ export interface CleAuthentifiee {
  * a été retiré de la base et de la console le 07/11/2026.
  *
  * `developerId` désigne une ENSEIGNE (07/11/2026) : `userId` est le compte
- * Alanya de l'enseigne, jamais celui de la personne qui l'a créée.
+ * Alanya de l'enseigne. C'est celui de la personne seulement quand elle a relié
+ * son propre numéro (`lie`, 30/12/2026).
  */
 
 /**
@@ -105,6 +109,7 @@ export async function routeV1(
   const cle: CleAuthentifiee = {
     developerId: donnees.developer.id,
     userId: donnees.developer.userId,
+    lie: estLiee(donnees.developer),
     prefixe: rawKey.slice(0, LONGUEUR_PREFIXE),
   };
 
@@ -140,12 +145,12 @@ export async function routeV1(
  * appels des clés) et le filet d'erreur.
  */
 export async function routeConsole(
-  enseigne: { id: string; userId: string },
+  enseigne: { id: string; userId: string; proprietaireId: string },
   options: { chemin: string; plafondParMinute: number },
   traitement: (cle: CleAuthentifiee) => Promise<Response>,
 ): Promise<Response> {
   const debut = Date.now();
-  const cle: CleAuthentifiee = { developerId: enseigne.id, userId: enseigne.userId, prefixe: "console" };
+  const cle: CleAuthentifiee = { developerId: enseigne.id, userId: enseigne.userId, lie: estLiee(enseigne), prefixe: "console" };
   const plafond = await rateLimit(`v1:console:${enseigne.id}:${options.chemin}`, options.plafondParMinute, 60_000);
   if (!plafond.allowed) {
     void journaliser(cle, options.chemin, "POST", STATUT_TROP_DE_REQUETES, Date.now() - debut);

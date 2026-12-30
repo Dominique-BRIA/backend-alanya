@@ -9,7 +9,7 @@ import { supprimerEnseigne } from "@/lib/developer/enseignes";
  * Son compte Alanya est supprimé comme un compte supprimé depuis
  * l'application, et la base emporte le reste : clés (qui cessent aussitôt de
  * marcher), journal, webhook, codes de vérification. Le compte de la personne
- * n'est pas touché. La console demande confirmation avant d'appeler.
+ * n'est pas touché, même quand l'enseigne était liée à son numéro. La console demande confirmation avant d'appeler.
  */
 export const DELETE = withAuth(async (_req: NextRequest, userId: string, ctx) => {
   try {
