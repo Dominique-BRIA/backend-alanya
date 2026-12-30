@@ -51,6 +51,8 @@ export interface SessionAdmin {
   /** Le nom affiché, pour le journal d'audit et les auteurs. */
   nom: string;
   role: number;
+  /** Les fonctions données au compte, en plus de son rôle (`permissions.ts`). */
+  fonctions: string[];
   /// Ce que la route veut voir au journal d'audit, en plus de ce que
   /// `routeAdmin` déduit seul (cible du chemin) : un motif, une cible précise.
   audit?: { cibleType?: string; cibleId?: string; motif?: string | null };
@@ -77,6 +79,7 @@ const CHAMPS_COMPTE = {
   exclus: true,
   actif: true,
   isDelete: true,
+  fonctionsGestion: { select: { fonction: true } },
 } as const;
 
 type CompteAdmin = {
@@ -89,10 +92,11 @@ type CompteAdmin = {
   exclus: number;
   actif: number;
   isDelete: boolean;
+  fonctionsGestion: { fonction: string }[];
 };
 
 function sessionDe(c: CompteAdmin): SessionAdmin {
-  return { userId: c.id, nom: nomAffichage(c), role: c.roleAdmin };
+  return { userId: c.id, nom: nomAffichage(c), role: c.roleAdmin, fonctions: c.fonctionsGestion.map((f) => f.fonction) };
 }
 
 const versionDe = (c: CompteAdmin) => empreinte("user", c.id, c.passwordHash ?? "", String(c.roleAdmin));
@@ -209,7 +213,7 @@ export function routeAdmin<C>(
     let reponse: Response;
     try {
       session = await identifier(req);
-      if (!peut(session.role, permission)) {
+      if (!peut(session.role, permission, session.fonctions)) {
         reponse = Response.json(
           { error: "Permission requise", permission, code: "INSUFFICIENT_ROLE" },
           { status: 403 },

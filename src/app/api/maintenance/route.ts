@@ -1,6 +1,7 @@
 import { ok } from "@/lib/http";
 import { env } from "@/lib/env";
 import { enMaintenance } from "@/lib/maintenance";
+import { empreinteDansApplication } from "@/lib/empreinte-application";
 
 /**
  * GET /api/maintenance — `{ maintenance }`, SANS JETON.
@@ -32,5 +33,7 @@ export async function GET() {
      * découvre de toute façon en se faisant refuser un fichier trop lourd.
      */
     mediaMaxMo: env.media.maxSizeMb,
+    // Les Paramètres ne montrent « Vérifier une empreinte » que si c'est ouvert.
+    verificationEmpreinte: await empreinteDansApplication(),
   });
 }

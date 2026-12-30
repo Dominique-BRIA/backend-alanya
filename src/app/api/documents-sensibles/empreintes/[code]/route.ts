@@ -4,6 +4,7 @@ import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { rateLimit } from "@/lib/rate-limit";
 import { nomAffichage } from "@/lib/display-name.mjs";
+import { empreinteDansApplication } from "@/lib/empreinte-application";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,13 +18,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * l'appareil, le compte qui a fait sortir la copie, et l'expéditeur du
  * document d'origine.
  *
- * Décision du user : TOUT compte connecté peut la consulter. L'adresse IP,
- * elle, reste en base et n'est jamais renvoyée.
+ * 🔁 FERMÉE PAR DÉFAUT DEPUIS LE 30/12/2026 (réunion) : lire le nom de quelqu'un
+ * à partir d'une empreinte se fait à la console, à deux, et laisse une trace.
+ * L'interrupteur `empreinteApplication` la rouvre (`empreinte-application.ts`).
+ * Du 24/10 au 30/12, tout compte connecté pouvait la consulter. L'adresse IP
+ * n'est jamais renvoyée ici.
  *
  * Le code se saisit en blocs (« 3F9A 0C1E … ») : espaces et casse sont
  * ignorés.
  */
 export const GET = withAuth(async (_req: NextRequest, userId: string, ctx) => {
+  if (!(await empreinteDansApplication())) {
+    return fail("La vérification d'une empreinte se fait auprès de l'administration", 403, "EMPREINTE_FERMEE");
+  }
   const rl = await rateLimit(`empreinte:${userId}`, 30, 60_000);
   if (!rl.allowed) return fail("Trop de recherches", 429, "RATE_LIMITED");
 

@@ -25,6 +25,7 @@ export async function profilAdmin(userId: string) {
       createdAt: true,
       lastSeen: true,
       pays: { select: { libelle: true } },
+      fonctionsGestion: { select: { fonction: true } },
     },
   });
   if (!u) throw new ErreurAdmin(404, "Profil introuvable", "PROFILE_NOT_FOUND");
@@ -36,7 +37,7 @@ export async function profilAdmin(userId: string) {
     alanyaPhone: u.publicNumber,
     avatarUrl: u.avatarUrl,
     typeCompte: u.roleAdmin,
-    permissions: permissionsDe(u.roleAdmin),
+    permissions: permissionsDe(u.roleAdmin, u.fonctionsGestion.map((f) => f.fonction)),
     paysLibelle: u.pays?.libelle ?? null,
     createdAt: u.createdAt,
     lastSeen: u.lastSeen,

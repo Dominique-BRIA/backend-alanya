@@ -173,6 +173,7 @@ model User {
   deuxEtapes Boolean @default(false) @map("deux_etapes")
   defisConnexion DefiConnexion[]
   consultationsDocuments DocumentConsultation[]
+  fonctionsGestion GestionFonction[]
 
   // --- F6 : Exclusion de compte ---
   exclus        Int       @default(0) @db.SmallInt
@@ -3786,8 +3787,9 @@ model Diffusion {
   contenu      String
   criteres     Json             @db.JsonB
   estimation   Int              @default(0)
-  /// planifiee | en_cours | terminee | annulee | echec (CHECK en base).
-  statut       String           @default("planifiee") @db.VarChar(16)
+  /// a_valider | refusee | planifiee | en_cours | terminee | annulee | echec
+  /// (CHECK en base).
+  statut       String           @default("a_valider") @db.VarChar(16)
   planifieeA   DateTime         @default(now()) @map("planifiee_a") @db.Timestamptz
   total        Int              @default(0)
   envoyes      Int              @default(0)
@@ -3812,6 +3814,13 @@ model Diffusion {
   /// `[{ action, target, libelles }]`, NULL sans bouton. SQL manuel
   /// `2026-10_diffusion_boutons.sql`.
   boutons      Json?            @db.JsonB
+  /// DEUX PERSONNES (30/12/2026) : une diffusion naît `a_valider`, et c'est un
+  /// AUTRE compte qui la valide ou la refuse. SQL `2026-12_diffusions_validation`.
+  creeParNom   String?          @map("cree_par_nom") @db.VarChar(100)
+  decidePar    String?          @map("decide_par") @db.VarChar(64)
+  decideParNom String?          @map("decide_par_nom") @db.VarChar(100)
+  decideLe     DateTime?        @map("decide_le") @db.Timestamptz
+  motifRefus   String?          @map("motif_refus") @db.VarChar(500)
   envois       DiffusionEnvoi[]
 
   @@map("diffusion")
@@ -3874,6 +3883,68 @@ model GestionStatutDestinataire {
   @@id([statutId, userId])
   @@index([userId])
   @@map("gestion_statut_destinataire")
+}
+
+/// Ce qu'un compte de la console peut faire EN PLUS de son rôle (30/12/2026).
+/// SQL `prisma/manual/2026-12_fonctions_empreintes.sql`.
+model GestionFonction {
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fonction  String   @db.VarChar(40)
+  donneePar String   @map("donnee_par") @db.VarChar(64)
+  donneeLe  DateTime @default(now()) @map("donnee_le") @db.Timestamptz
+
+  @@id([userId, fonction])
+  @@map("gestion_fonction")
+}
+
+/// Une demande de vérification d'empreinte, décidée par un SECOND responsable.
+model GestionEmpreinteDemande {
+  id                BigInt    @id @default(autoincrement())
+  demandeurId       String    @map("demandeur_id") @db.Uuid
+  demandeurNom      String    @map("demandeur_nom") @db.VarChar(100)
+  motif             String    @db.VarChar(500)
+  empreinteVisible  String?   @map("empreinte_visible") @db.Char(32)
+  empreinteCachee   String?   @map("empreinte_cachee") @db.Char(32)
+  fichierNom        String?   @map("fichier_nom") @db.VarChar(255)
+  fichierNature     String?   @map("fichier_nature") @db.VarChar(20)
+  fichierTaille     BigInt?   @map("fichier_taille")
+  fichierSha256     String?   @map("fichier_sha256") @db.Char(64)
+  fichierChiffre    Boolean   @default(false) @map("fichier_chiffre")
+  /// en_attente | autorisee | refusee (CHECK en base).
+  statut            String    @default("en_attente") @db.VarChar(12)
+  demandeIp         String?   @map("demande_ip") @db.VarChar(64)
+  demandeNavigateur String?   @map("demande_navigateur") @db.VarChar(45)
+  demandeSysteme    String?   @map("demande_systeme") @db.VarChar(45)
+  creeLe            DateTime  @default(now()) @map("cree_le") @db.Timestamptz
+  /// En attente : la demande tombe. Autorisée : le résultat n'est plus servi.
+  expireLe          DateTime  @map("expire_le") @db.Timestamptz
+  decideurId        String?   @map("decideur_id") @db.Uuid
+  decideurNom       String?   @map("decideur_nom") @db.VarChar(100)
+  decideLe          DateTime? @map("decide_le") @db.Timestamptz
+  motifRefus        String?   @map("motif_refus") @db.VarChar(500)
+  /// Figé à l'autorisation, jamais avant.
+  resultat          Json?     @db.JsonB
+  acces             GestionEmpreinteAcces[]
+
+  @@map("gestion_empreinte_demande")
+}
+
+/// Qui a demandé, autorisé, consulté ou téléchargé, d'où et quand.
+model GestionEmpreinteAcces {
+  id         BigInt   @id @default(autoincrement())
+  demandeId  BigInt   @map("demande_id")
+  demande    GestionEmpreinteDemande @relation(fields: [demandeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  userId     String   @map("user_id") @db.Uuid
+  nom        String   @db.VarChar(100)
+  email      String?  @db.VarChar(100)
+  geste      String   @db.VarChar(12)
+  ip         String?  @db.VarChar(64)
+  navigateur String?  @db.VarChar(45)
+  systeme    String?  @db.VarChar(45)
+  creeLe     DateTime @default(now()) @map("cree_le") @db.Timestamptz
+
+  @@map("gestion_empreinte_acces")
 }
 
 model GestionAudit {

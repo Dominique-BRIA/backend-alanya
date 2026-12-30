@@ -253,6 +253,8 @@ export async function changerRole(id: string, brut: unknown, session: SessionAdm
     throw new ErreurAdmin(400, "Le compte officiel ne peut pas être administrateur", "INVALID_ACCOUNT");
   }
   await prisma.user.update({ where: { id }, data: { roleAdmin: t } });
+  // Plus d'accès à la console : ses fonctions ne l'attendent pas au retour.
+  if (t === ROLE_UTILISATEUR) await prisma.gestionFonction.deleteMany({ where: { userId: id } });
   return { message: "Rôle mis à jour", type_compte: t };
 }
 

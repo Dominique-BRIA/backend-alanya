@@ -72,6 +72,11 @@ const PERMISSIONS_SUPER_ADMIN_SEUL = [
   "users.ban",
   "users.unban",
   "users.role",
+  // Donner ou retirer une fonction à un AUTRE compte (30/12/2026).
+  "fonctions.write",
+  // La liste des vérifications et leur journal, SANS les résultats : quelqu'un
+  // d'autre que les vérificateurs doit pouvoir lire qui a vérifié quoi.
+  "empreintes.read",
   "users.socle",
   // Le nombre de sessions web d'un compte (10/12/2026).
   "users.sessions",
@@ -92,6 +97,30 @@ const PERMISSIONS_SUPER_ADMIN_SEUL = [
   "stickers.settings",
 ] as const;
 
+/**
+ * LES FONCTIONS (30/12/2026, réunion : « séparer les rôles »).
+ *
+ * Ce qui engage quelqu'un — accuser une personne, écrire à toute la plateforme
+ * — n'est dans AUCUN rôle, pas même celui du super-admin : une fonction se
+ * donne compte par compte, et le super-admin ne peut pas se la donner à
+ * lui-même. Table `gestion_fonction`.
+ *
+ * `acces.limite` retire au contraire tout ce que donne le rôle : le compte ne
+ * voit que ses fonctions. C'est le « compte dédié à la vérification ».
+ */
+const PERMISSIONS_FONCTIONS = {
+  "empreintes.demander": ["empreintes.read", "empreintes.demander"],
+  "empreintes.autoriser": ["empreintes.read", "empreintes.decider"],
+  "diffusions.valider": ["broadcasts.read", "broadcasts.validate"],
+  "acces.limite": [],
+} as const;
+
+export type Fonction = keyof typeof PERMISSIONS_FONCTIONS;
+export const FONCTIONS = Object.keys(PERMISSIONS_FONCTIONS) as Fonction[];
+
+/** Ce que garde un compte à accès limité, en plus de ses fonctions. */
+const PERMISSIONS_MINIMALES = ["profile.read", "profile.update", "profile.password"] as const;
+
 /*
  * Absentes, et c'est voulu : la facturation (`billing.*`, exclue par le user
  * le 15/10 puis le 24/10/2026), le coffre-fort et les clés de sauvegarde de
@@ -101,7 +130,8 @@ const PERMISSIONS_SUPER_ADMIN_SEUL = [
 
 export const TOUTES_LES_PERMISSIONS = [...PERMISSIONS_ADMIN, ...PERMISSIONS_SUPER_ADMIN_SEUL] as const;
 
-export type Permission = (typeof TOUTES_LES_PERMISSIONS)[number];
+type PermissionDeFonction = (typeof PERMISSIONS_FONCTIONS)[Fonction][number];
+export type Permission = (typeof TOUTES_LES_PERMISSIONS)[number] | PermissionDeFonction;
 
 export const ROLE_UTILISATEUR = 0;
 export const ROLE_ADMIN = 1;
@@ -112,12 +142,21 @@ const PERMISSIONS_PAR_ROLE: Record<number, ReadonlySet<Permission>> = {
   [ROLE_SUPER_ADMIN]: new Set(TOUTES_LES_PERMISSIONS),
 };
 
-/** Le rôle donne-t-il cette permission ? Un simple utilisateur n'en a aucune. */
-export function peut(role: number, permission: Permission): boolean {
-  return PERMISSIONS_PAR_ROLE[role]?.has(permission) ?? false;
+/** Les permissions d'un compte de la console : son rôle, plus ses fonctions. */
+function permissionsEffectives(role: number, fonctions: readonly string[]): Set<Permission> {
+  // Un simple utilisateur n'a rien, même si une fonction traînait en base.
+  if (!PERMISSIONS_PAR_ROLE[role]) return new Set();
+  const connues = FONCTIONS.filter((f) => fonctions.includes(f));
+  const base: Iterable<Permission> = connues.includes("acces.limite") ? PERMISSIONS_MINIMALES : PERMISSIONS_PAR_ROLE[role];
+  return new Set<Permission>([...base, ...connues.flatMap((f): readonly Permission[] => PERMISSIONS_FONCTIONS[f])]);
 }
 
-/** Les permissions d'un rôle, triées : c'est ce que la console lit. */
-export function permissionsDe(role: number): Permission[] {
-  return [...(PERMISSIONS_PAR_ROLE[role] ?? [])].sort();
+/** Ce compte a-t-il cette permission ? */
+export function peut(role: number, permission: Permission, fonctions: readonly string[] = []): boolean {
+  return permissionsEffectives(role, fonctions).has(permission);
+}
+
+/** Les permissions d'un compte, triées : c'est ce que la console lit. */
+export function permissionsDe(role: number, fonctions: readonly string[] = []): Permission[] {
+  return [...permissionsEffectives(role, fonctions)].sort();
 }
