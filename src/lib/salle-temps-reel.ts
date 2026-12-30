@@ -132,6 +132,8 @@ const CHEMIN_PONT_PERSONNES = "/interne/personnes/diffuser";
 const CHEMIN_PONT_OFFICIEL = "/interne/officiel/livrer";
 /// La porte des REFUS D'APPEL (07/11/2026) — voir `previensRefusAppel`.
 const CHEMIN_PONT_REFUS_APPEL = "/interne/appel/refus";
+/// La porte des COUPURES (30/12/2026) — voir `couperEnDirect`.
+const CHEMIN_PONT_COUPER = "/interne/personnes/couper";
 const ENTETE_PONT = "x-alanya-interne";
 
 /// Delai d'attente. C'est une requete vers un process de la MEME machine : elle
@@ -422,6 +424,27 @@ export async function livrerMessagesOfficiels(messageIds: string[]): Promise<num
     }
   }
   return livres;
+}
+
+/**
+ * Ferme TOUT DE SUITE les connexions en direct d'un compte bloqué (30/12/2026).
+ *
+ * Ses jetons sont déjà révoqués ; sans ceci, une socket ouverte continuait de
+ * recevoir les messages jusqu'à 15 minutes. Le serveur temps réel relit
+ * lui-même les appareils en base, et refuse de couper quelqu'un qui a encore
+ * une session ouverte : cette porte ne peut déconnecter personne à elle seule.
+ *
+ * Ne lève jamais : la révocation en base reste la garantie de fond.
+ */
+export async function couperEnDirect(userId: string, raison: "blocage" | "effacement"): Promise<boolean> {
+  if (PAR_RESEAU && !SECRET_PONT) return false;
+  try {
+    const corps = JSON.stringify({ userId, raison });
+    const r = PAR_RESEAU ? await viaReseau(corps, CHEMIN_PONT_COUPER) : await viaSocket(corps, CHEMIN_PONT_COUPER);
+    return r.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function previensDesPersonnes(params: {

@@ -18,8 +18,7 @@ import { env } from "@/lib/env";
  * justes, et la clé se devine lettre par lettre. Des milliers de requêtes
  * suffisent sur un réseau stable.
  */
-export function cleServiceValide(req: Request): boolean {
-  const attendue = env.cleServicePublicites;
+export function cleServiceValide(req: Request, attendue = env.cleServicePublicites): boolean {
   // Une clé trop courte ne protège rien : autant dire que ce n'est pas posé.
   if (attendue.length < 24) return false;
 

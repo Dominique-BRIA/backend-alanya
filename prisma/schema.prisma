@@ -173,6 +173,7 @@ model User {
   deuxEtapes Boolean @default(false) @map("deux_etapes")
   defisConnexion DefiConnexion[]
   consultationsDocuments DocumentConsultation[]
+  effacements      EffacementAppareil[]
   fonctionsGestion GestionFonction[]
 
   // --- F6 : Exclusion de compte ---
@@ -4427,4 +4428,19 @@ model PubliciteVue {
 
   @@id([publiciteId, userId])
   @@map("publicites_vues")
+}
+
+/// L'ordre, pour un appareil, d'effacer ce qu'il garde d'un compte
+/// (30/12/2026) — voir `src/lib/effacement.ts`.
+model EffacementAppareil {
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId   String    @map("device_id") @db.VarChar(255)
+  libelle    String?   @db.VarChar(100)
+  demandePar String    @map("demande_par") @db.VarChar(120)
+  demandeLe  DateTime  @default(now()) @map("demande_le") @db.Timestamptz
+  recuLe     DateTime? @map("recu_le") @db.Timestamptz
+
+  @@id([userId, deviceId])
+  @@map("effacement_appareil")
 }

@@ -43,6 +43,11 @@ export const env = {
    */
   cleServicePublicites: optional("CLE_SERVICE_PUBLICITES"),
 
+  /// La clé qui laisse la plateforme des organisations BLOQUER un de ses
+  /// comptes (30/12/2026). À part de la précédente : ce n'est pas le même
+  /// pouvoir. Absente, les routes `/api/service/comptes/*` refusent tout.
+  cleServiceComptes: optional("CLE_SERVICE_COMPTES"),
+
   /// Origine publique de l'APPLICATION WEB — et non du serveur.
   ///
   /// 🔴 ELLES ONT DIVERGÉ LE 12/12/2026. Jusque-là un seul domaine servait les

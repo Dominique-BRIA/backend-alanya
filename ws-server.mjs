@@ -5845,6 +5845,12 @@ const PONT_CHEMIN_OFFICIEL = "/interne/officiel/livrer";
 /// elle ne diffuse un refus que s'il est écrit en base (appel `REJECTED`, ou
 /// départ du participant enregistré). Elle ne peut donc rien terminer seule.
 const PONT_CHEMIN_REFUS_APPEL = "/interne/appel/refus";
+/// Le chemin des COUPURES — ajouté le 30/12/2026 : un compte bloqué depuis la
+/// console perd ses connexions en direct sur-le-champ.
+///
+/// 🔴 LA PORTE RELIT LA BASE : elle ne coupe que si AUCUNE session du compte
+/// n'est ouverte, ce que l'API a déjà écrit.
+const PONT_CHEMIN_COUPER = "/interne/personnes/couper";
 /// Au-delà, l'appelant découpe. 500 identifiants tiennent largement dans 64 Ko.
 const PONT_OFFICIEL_MAX = 500;
 
@@ -5962,6 +5968,47 @@ function pontLitLeCorps(req) {
  * la raison du vocabulaire etroit : ce point d'entree est un porte-voix, et un
  * porte-voix ne doit pas pouvoir crier n'importe quoi.
  */
+/**
+ * Annonce la fin de la session à chaque appareil du compte, puis ferme ses
+ * sockets deux secondes plus tard (le temps d'afficher le message, comme
+ * `ejecteLesAppareilsFermes`).
+ */
+async function pontCouper(res, corps) {
+  const userId = typeof corps?.userId === "string" ? corps.userId : "";
+  const raison = corps?.raison === "effacement" ? "effacement" : "blocage";
+  if (!UUID_PONT.test(userId)) {
+    pontRepond(res, 400, { erreur: "BAD_USER" });
+    return;
+  }
+  const ouvertes = await prisma.refreshToken.count({
+    where: { userId, revoked: false, expiresAt: { gt: new Date() } },
+  });
+  if (ouvertes > 0) {
+    pontRepond(res, 409, { erreur: "SESSION_OUVERTE" });
+    return;
+  }
+  const sockets = [...(clients.get(userId) ?? [])];
+  if (sockets.length > 0) {
+    const appareils = await prisma.appareil.findMany({
+      where: { alanyaId: userId, cookiesWebId: { not: null } },
+      select: { cookiesWebId: true },
+    });
+    for (const a of appareils) {
+      sendTo(userId, { type: "session_revoked", deviceId: a.cookiesWebId, raison });
+    }
+    setTimeout(() => {
+      for (const ws of sockets) {
+        try {
+          ws.close(4003, "Session fermée");
+        } catch {}
+      }
+    }, 2000);
+    console.log(`[ws] compte ${userId} coupé (${raison}, ${sockets.length} connexions)`);
+  }
+  pontRepond(res, 200, { ok: true, coupees: sockets.length });
+}
+const UUID_PONT = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 function pontVersPersonnes(res, corps) {
   const verbe = typeof corps?.type === "string" ? corps.type : "";
   if (!PONT_VERBE_PERSONNES.test(verbe)) {
@@ -6111,9 +6158,10 @@ async function pontTraite(req, res) {
   const versPersonnes = chemin === PONT_CHEMIN_PERSONNES;
   const versOfficiel = chemin === PONT_CHEMIN_OFFICIEL;
   const versRefusAppel = chemin === PONT_CHEMIN_REFUS_APPEL;
+  const versCoupure = chemin === PONT_CHEMIN_COUPER;
   if (
     req.method !== "POST" ||
-    (chemin !== PONT_CHEMIN && !versPersonnes && !versOfficiel && !versRefusAppel)
+    (chemin !== PONT_CHEMIN && !versPersonnes && !versOfficiel && !versRefusAppel && !versCoupure)
   ) {
     pontRepond(res, 404, { erreur: "NOT_FOUND" });
     return;
@@ -6153,6 +6201,10 @@ async function pontTraite(req, res) {
   }
   if (versOfficiel) {
     await pontLivrerOfficiel(res, corps);
+    return;
+  }
+  if (versCoupure) {
+    await pontCouper(res, corps);
     return;
   }
   if (versRefusAppel) {

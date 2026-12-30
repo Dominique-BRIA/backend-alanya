@@ -14,6 +14,7 @@ import {
 } from "@/lib/telephone-lie";
 import { issueTokenPair } from "@/modules/auth/tokens";
 import { recordAccess } from "@/lib/user-access";
+import { leverOrdre } from "@/lib/effacement";
 import { memoriserLangue } from "@/lib/langue-compte";
 import { nomAffichage } from "@/lib/display-name.mjs";
 import { avatarPublicUrl } from "@/lib/avatar";
@@ -115,6 +116,7 @@ export async function terminerConnexion(
   // Cet appareil vient de prouver son identité : c'est le seul moment où une
   // révocation précédente peut être levée. Voir `reactiveAppareil`.
   await reactiveAppareil(user.id, deviceId);
+  await leverOrdre(user.id, deviceId);
 
   const tokens = await issueTokenPair(user.id, deviceId);
   return ok({

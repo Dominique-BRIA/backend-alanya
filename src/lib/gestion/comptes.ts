@@ -8,8 +8,10 @@ import { ALANYA_ID_REGEX } from "@/lib/validation";
 import { invaliderProfil } from "@/lib/cache-redis.mjs";
 import { RAISON_REVOCATION } from "@/lib/sessions";
 import { TYPE_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
+import { ordonnerEffacement } from "@/lib/effacement";
+import { couperEnDirect } from "@/lib/salle-temps-reel";
 import { ErreurAdmin } from "./reponses";
-import { auteur, type pagination } from "./outils";
+import { auteur, nomAuteur, type pagination } from "./outils";
 import { type SessionAdmin } from "./session";
 import { ROLE_ADMIN, ROLE_SUPER_ADMIN, ROLE_UTILISATEUR } from "./permissions";
 import { INSCRIPTION_INACHEVEE } from "@/lib/inscriptions-inachevees";
@@ -174,6 +176,8 @@ async function couperSessions(id: string) {
     where: { userId: id, revoked: false },
     data: { revoked: true, revokedReason: RAISON_REVOCATION },
   });
+  // Un compte coupé ne doit plus sonner ni notifier sur ses appareils.
+  await prisma.pushDevice.deleteMany({ where: { userId: id } });
 }
 
 function compteModifiable(u: { typeCompte: number }) {
@@ -192,18 +196,72 @@ function cibleAutorisee(u: { id: string; roleAdmin: number }, session: SessionAd
   }
 }
 
-export async function bannir(id: string, motif: string | null, session: SessionAdmin) {
+export async function bannir(id: string, motif: string | null, session: SessionAdmin, o: { effacer?: boolean } = {}) {
   const u = await compteRequis(id);
   cibleAutorisee(u, session, "bannir");
   compteModifiable(u);
+  await bloquer(id, motif, o.effacer ? nomAuteur(session) : null);
+}
+
+/**
+ * Bloque le compte et le coupe SUR-LE-CHAMP : connexion refusée, jetons
+ * révoqués, connexions en direct fermées. Avec `effacerPar`, ses appareils
+ * reçoivent en plus l'ordre d'effacer ce qu'ils gardent de lui.
+ */
+async function bloquer(id: string, motif: string | null, effacerPar: string | null) {
   await prisma.user.update({
     where: { id },
     data: { exclus: 1, excludeAt: new Date(), excludeReason: motif?.slice(0, 255) ?? null },
   });
-  // La connexion refuse déjà un compte exclu ; couper ses jetons le déconnecte
-  // au plus tard à l'expiration de son jeton d'accès (15 min).
   await couperSessions(id);
   await invaliderProfil(id);
+  if (effacerPar) await ordonnerEffacement(id, effacerPar);
+  else await couperEnDirect(id, "blocage");
+}
+
+/** Le compte, s'il appartient bien à cette organisation. */
+export async function membreRequis(id: string, idCompany: number) {
+  const u = await compteRequis(id);
+  // Même réponse que pour un compte inexistant : on ne dit pas qu'il est ailleurs.
+  if (u.idCompany !== idCompany) throw new ErreurAdmin(404, "Compte introuvable", "USER_NOT_FOUND");
+  if (u.roleAdmin > ROLE_UTILISATEUR) {
+    throw new ErreurAdmin(403, "Ce compte administre la plateforme", "CANNOT_TARGET_SUPERADMIN");
+  }
+  compteModifiable(u);
+  return u;
+}
+
+/** Le blocage demandé par une organisation, pour un de SES comptes. */
+export async function bloquerPourOrganisation(
+  id: string,
+  idCompany: number,
+  o: { motif: string | null; effacer: boolean; par: string },
+) {
+  await membreRequis(id, idCompany);
+  await bloquer(id, o.motif, o.effacer ? o.par : null);
+  await noterService(o.par, o.effacer ? "effacer" : "bloquer", id, idCompany, o.motif);
+}
+
+export async function reactiverPourOrganisation(id: string, idCompany: number, par: string) {
+  await membreRequis(id, idCompany);
+  await rehabiliter(id);
+  await noterService(par, "reactiver", id, idCompany, null);
+}
+
+/** Le même journal que les gestes de la console. */
+async function noterService(par: string, action: string, id: string, idCompany: number, motif: string | null) {
+  await prisma.gestionAudit.create({
+    data: {
+      admin: par.slice(0, 64),
+      adminNom: par.slice(0, 100),
+      action: `service.comptes.${action}`,
+      route: `/api/service/comptes/${id}/blocage`,
+      cibleType: "users",
+      cibleId: id,
+      motif: `organisation ${idCompany}${motif ? ` : ${motif}` : ""}`.slice(0, 500),
+      statutHttp: 200,
+    },
+  });
 }
 
 export async function rehabiliter(id: string) {
@@ -225,6 +283,7 @@ export async function supprimer(id: string, session: SessionAdmin) {
   compteModifiable(u);
   await prisma.user.update({ where: { id }, data: { isDelete: true, exclus: 1, excludeAt: new Date() } });
   await couperSessions(id);
+  await couperEnDirect(id, "blocage");
   await invaliderProfil(id);
 }
 
