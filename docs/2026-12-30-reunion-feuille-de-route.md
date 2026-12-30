@@ -125,11 +125,36 @@ n'a de valeur que sans exception.
 code. Deux API, ce serait deux chemins à tenir, et dans six mois l'un aura une
 vérification que l'autre n'a pas.
 
-### A5. Blocage de la création de comptes — `à faire`
+### A5. Blocage de la création de comptes — `fait le 30/12`, une poussée bloquée
 
-Un bouton, dans notre console d'administration, qui **désactive l'inscription
-libre**. L'application ne sert alors qu'aux comptes créés par l'administration
-(du côté de Choufouane). Opération réversible.
+Réglage `inscriptionLibre` dans `plateforme.reglages`, à côté de la maintenance.
+Réversible, réservé au super-admin, relu au plus toutes les 10 s.
+
+| Dépôt | Commit | Poussé |
+|---|---|---|
+| backend-alanya | `1acbdf1` | ✅ `feature/vocal-attente-loop` |
+| STAGE-WEB | `b6d47fa` | ✅ `main` |
+| alanya (mobile) | `7f35d78` | ✅ `main` |
+| alanya-gestion | `bda95e2` | ❌ **pas de droit d'écriture** |
+
+⚠️ **DEUX PORTES GARDÉES, PAS UNE.** Le compte naît à `/api/auth/register` sans
+adresse et à `/api/auth/verify` avec adresse. Garder `register` seul laisserait
+aboutir un code délivré AVANT la fermeture.
+
+**403 et non 503** : ce n'est pas une panne, réessayer plus tard n'y change rien.
+Le client distingue les deux par le code `INSCRIPTION_FERMEE`.
+
+Web et mobile montraient le message **français** du serveur ; ils rendent
+maintenant leur propre phrase, traduite dans les neuf langues. Côté mobile la
+traduction est posée dans `messageDErreur` : tout écran qui passe par là en
+profite, et le prochain code n'aura qu'une ligne à ajouter.
+
+🔴 **CE QUI RESTE, ET SEULEMENT ÇA : pousser `bda95e2`** (l'interrupteur dans la
+console `alanya-gestion`). Le compte qui travaille ici n'a pas d'accès en
+écriture à `Dominique-BRIA/alanya-gestion`. Soit Bria le pousse, soit l'accès est
+ouvert. **L'interrupteur fonctionne déjà sans lui** par
+`PUT /api/admin/settings {"inscriptionLibre": false}` — la console ne fait
+qu'habiller ce réglage.
 
 ### A6. Diffusion ciblée par organisation et unité — `à faire` (la moitié existe)
 
