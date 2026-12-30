@@ -44,6 +44,12 @@ import { auteurId, type SessionAdmin } from "./session";
  * officiel — un statut par langue, et chaque destinataire touché reçoit une
  * ligne de `gestion_statut_destinataire` vers celui de sa langue.
  *
+ * ── DEUX PERSONNES (30/12/2026) ─────────────────────────────────────────
+ *
+ * Une diffusion naît `a_valider`. Un AUTRE compte, qui a la fonction
+ * « valider », relit tout et la rend `planifiee` — ou la refuse, avec un motif.
+ * La boucle d'envoi ne prend que les `planifiee` : rien ne part avant.
+ *
  * ── LES CRITÈRES ────────────────────────────────────────────────────────
  *
  * La grammaire de la console d'origine — `{ v: 1, op: "and", conditions }` —
@@ -79,7 +85,9 @@ const VERROU = "2 minutes";
 ///    l'application n'envoie aucune version — d'avant ce lot. C'est la seule
 ///    façon d'atteindre ces téléphones, qui n'affichent pas les fenêtres.
 const CHAMPS = [
-  "idPays", "idCompany", "type_compte", "created_at", "last_seen",
+  // `idAgence`, `idService` (30/12/2026) : l'affectation des agents
+  // (`fonction`). « Unité » à l'écran, `agence` en base.
+  "idPays", "idCompany", "idAgence", "idService", "type_compte", "created_at", "last_seen",
   "plateforme", "build_android", "android_sans_version",
 ] as const;
 type Champ = (typeof CHAMPS)[number];
@@ -164,7 +172,7 @@ const BASE: Prisma.UserWhereInput = {
   typeCompte: { not: TYPE_COMPTE_OFFICIEL },
 };
 
-type ChampColonne = Exclude<Champ, "plateforme" | "build_android" | "android_sans_version">;
+type ChampColonne = Exclude<Champ, "idAgence" | "idService" | "plateforme" | "build_android" | "android_sans_version">;
 const COLONNE: Record<ChampColonne, "idPays" | "idCompany" | "typeCompte" | "createdAt" | "lastSeen"> = {
   idPays: "idPays",
   idCompany: "idCompany",
@@ -196,14 +204,21 @@ function filtreVersion(c: Criteres["conditions"][number]): Prisma.UserWhereInput
   return null;
 }
 
+/** L'affectation : le compte occupe une fonction dans cette unité, ce service. */
+function filtreAffectation(c: Criteres["conditions"][number]): Prisma.UserWhereInput | null {
+  if (c.field !== "idAgence" && c.field !== "idService") return null;
+  const ids = (c.op === "in" ? c.value : [c.value]) as number[];
+  return { Fonctions: { some: { [c.field]: { in: ids } } } };
+}
+
 /** Traduit des critères GELÉS en filtre Prisma. */
 export function filtreDepuisCriteres(criteres: Criteres): Prisma.UserWhereInput {
   const maintenant = new Date();
   const et: Prisma.UserWhereInput[] = [BASE];
   for (const c of criteres.conditions) {
-    const version = filtreVersion(c);
-    if (version) {
-      et.push(version);
+    const autre = filtreVersion(c) ?? filtreAffectation(c);
+    if (autre) {
+      et.push(autre);
       continue;
     }
     const col = COLONNE[c.field as ChampColonne];
@@ -237,6 +252,8 @@ export async function estimer(brut: unknown) {
 /* ══════════════ Présentation (forme de la console) ══════════════ */
 
 const STATUT_CONSOLE: Record<string, string> = {
+  a_valider: "pending_approval",
+  refusee: "rejected",
   planifiee: "scheduled",
   en_cours: "running",
   terminee: "completed",
@@ -253,6 +270,11 @@ export function presenterDiffusion(d: LigneDiffusion, nomExpediteur: string | nu
     senderId: d.expediteurId,
     senderName: nomExpediteur,
     createdBy: d.creePar,
+    createdByName: d.creeParNom,
+    createdAt: d.creeLe,
+    decidedByName: d.decideParNom,
+    decidedAt: d.decideLe,
+    rejectionReason: d.motifRefus,
     kind: d.kind,
     content: d.contenu,
     contentEn: (d.traductions as Traductions)?.en ?? null,
@@ -295,6 +317,8 @@ const creationSchema = z.object({
   isStatus: z.union([z.boolean(), z.number(), z.string()]).optional(),
   mediaUrl: z.string().nullish(),
   criteria: z.unknown(),
+  /// Message d'une organisation à ses unités : une seule langue suffit.
+  singleLanguage: z.boolean().optional(),
   clientId: z.string().trim().min(8).max(64),
   confirmedEstimate: z.coerce.number().int().nullish(),
   scheduledAt: z.string().datetime({ offset: true }).nullish(),
@@ -373,7 +397,16 @@ export async function creerDiffusion(brut: unknown, session: SessionAdmin) {
   const aDuTexte = Object.keys(traductions).length > 0;
   if (typeMedia === 0 && !aDuTexte) throw new ErreurAdmin(400, "Le texte de la diffusion est requis", "CONTENT_REQUIRED");
   // Leur règle : français et anglais requis là où il y a du texte.
-  if (aDuTexte && languesManquantes(traductions).length > 0) {
+  // Sauf vers une seule organisation, dont les agents partagent la langue.
+  if (c.singleLanguage) {
+    const vise = criteresSchema.safeParse(c.criteria);
+    const uneOrganisation =
+      vise.success && vise.data.conditions.some((x) => x.field === "idCompany" && x.op === "eq");
+    if (!uneOrganisation) {
+      throw new ErreurAdmin(400, "Une seule langue n'est permise que vers une organisation", "TRANSLATION_MISSING");
+    }
+  }
+  if (aDuTexte && !c.singleLanguage && languesManquantes(traductions).length > 0) {
     throw new ErreurAdmin(400, "Traduction manquante : le français et l'anglais sont requis", "TRANSLATION_MISSING");
   }
   let couleur: string | null = null;
@@ -409,6 +442,8 @@ export async function creerDiffusion(brut: unknown, session: SessionAdmin) {
         clientId: c.clientId,
         expediteurId,
         creePar: auteurId(session),
+        creeParNom: session.nom.slice(0, 100),
+        statut: "a_valider",
         contenu,
         criteres: criteria as Prisma.InputJsonValue,
         estimation: count,
@@ -429,10 +464,42 @@ export async function creerDiffusion(brut: unknown, session: SessionAdmin) {
   }
 }
 
-/** Annule une diffusion planifiée qui n'a pas commencé. */
+/**
+ * La décision du second compte.
+ *
+ * ⚠️ UNE DATE DÉPASSÉE N'EMPÊCHE PAS DE VALIDER : la relecture a pris plus de
+ * temps que prévu, l'envoi part alors tout de suite. Le nombre de destinataires
+ * se recalcule à l'envoi, comme avant.
+ */
+export async function deciderDiffusion(id: bigint, corps: { valider?: unknown; motif?: unknown }, session: SessionAdmin) {
+  if (typeof corps.valider !== "boolean") throw new ErreurAdmin(400, "Décision attendue", "VALIDATION");
+  const motif = corps.valider ? null : typeof corps.motif === "string" ? corps.motif.trim().slice(0, 500) : "";
+  if (motif !== null && motif.length < 3) throw new ErreurAdmin(400, "Donnez le motif du refus", "REASON_REQUIRED");
+  const d = await prisma.diffusion.findUnique({ where: { id }, select: { creePar: true } });
+  if (!d) throw new ErreurAdmin(404, "Diffusion introuvable", "BROADCAST_NOT_FOUND");
+  if (d.creePar === auteurId(session)) {
+    throw new ErreurAdmin(403, "Une autre personne doit valider votre diffusion", "DEUX_PERSONNES");
+  }
+  const r = await prisma.diffusion.updateMany({
+    where: { id, statut: "a_valider" },
+    data: {
+      statut: corps.valider ? "planifiee" : "refusee",
+      decidePar: auteurId(session),
+      decideParNom: session.nom.slice(0, 100),
+      decideLe: new Date(),
+      motifRefus: motif,
+      ...(corps.valider ? {} : { termineeLe: new Date() }),
+    },
+  });
+  if (r.count === 0) throw new ErreurAdmin(409, "Cette diffusion n'attend plus de décision", "ALREADY_DECIDED");
+  session.audit = { cibleType: "broadcasts", cibleId: String(id), motif: corps.valider ? "validée" : `refusée : ${motif}` };
+  return prisma.diffusion.findUniqueOrThrow({ where: { id } });
+}
+
+/** Annule une diffusion qui n'a pas commencé, validée ou non. */
 export async function annulerDiffusion(id: bigint) {
   const r = await prisma.diffusion.updateMany({
-    where: { id, statut: "planifiee" },
+    where: { id, statut: { in: ["a_valider", "planifiee"] } },
     data: { statut: "annulee", termineeLe: new Date() },
   });
   if (r.count === 0) throw new ErreurAdmin(404, "Diffusion planifiée introuvable", "JOB_NOT_FOUND");

@@ -1,11 +1,12 @@
-import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { routeAdmin } from "@/lib/gestion/session";
 import { okAdmin } from "@/lib/gestion/reponses";
-import { creerDiffusion, presenterDiffusion, traiterDiffusionsDues } from "@/lib/gestion/diffusions";
+import { creerDiffusion, presenterDiffusion } from "@/lib/gestion/diffusions";
 import { NOM_COMPTE_OFFICIEL } from "@/lib/compte-officiel.mjs";
 
 const STATUT_DEPUIS_CONSOLE: Record<string, string> = {
+  pending_approval: "a_valider",
+  rejected: "refusee",
   scheduled: "planifiee",
   running: "en_cours",
   completed: "terminee",
@@ -43,18 +44,10 @@ export const GET = routeAdmin("broadcasts.read", async (req) => {
 });
 
 /**
- * POST /api/admin/broadcasts — enregistre la diffusion, et la lance juste
- * APRÈS la réponse si elle est immédiate : la console n'attend pas les envois.
+ * POST /api/admin/broadcasts — soumet la diffusion. Rien ne part : un autre
+ * compte doit la valider (`POST …/:id/decision`, 30/12/2026).
  */
 export const POST = routeAdmin("broadcasts.send", async (req, session) => {
   const d = await creerDiffusion(await req.json().catch(() => null), session);
-  const immediate = d.planifieeA.getTime() <= Date.now() + 1000;
-  if (immediate) after(() => traiterDiffusionsDues().then(() => undefined));
-  if (!immediate) {
-    return okAdmin(
-      { scheduled: true, id: Number(d.id), clientId: d.clientId, scheduledAt: d.planifieeA, estimate: d.estimation },
-      201,
-    );
-  }
   return okAdmin(presenterDiffusion(d, NOM_COMPTE_OFFICIEL), 201);
 });
