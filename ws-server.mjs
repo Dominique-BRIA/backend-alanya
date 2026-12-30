@@ -5890,7 +5890,8 @@ const PONT_VERBE = /^meeting_[a-z0-9_]+$/;
 // `groupe_*` (10/12/2026) : la personne vient d'être retirée d'un groupe
 // (`groupe_retire` : l'identifiant du groupe, rien d'autre) ; son écran
 // redemande le fil et apprend par l'API qui l'a retirée.
-const PONT_VERBE_PERSONNES = /^(e2ee|vue_unique|connexion_web|statut|sfu|invitation|groupe)_[a-z0-9_]+$/;
+/// `geo_direct` (30/12/2026) : prévient le téléphone qu'on le suit en direct.
+const PONT_VERBE_PERSONNES = /^(e2ee|vue_unique|connexion_web|statut|sfu|invitation|groupe|geo)_[a-z0-9_]+$/;
 
 /// Comparaison a temps constant. Les deux empreintes font toujours 32 octets :
 /// `timingSafeEqual` refuse des longueurs differentes, et comparer les chaines

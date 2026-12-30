@@ -3,8 +3,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ok } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
+import { fermerSuivisDe } from "@/lib/geo-direct";
 
-const schema = z.object({ accepte: z.boolean() });
+/** `version` : quel écran a été accepté. Absente d'une application d'avant le direct : 1. */
+const schema = z.object({ accepte: z.boolean(), version: z.number().int().min(1).max(99).default(1) });
 
 /**
  * POST /api/geo/consentement — l'utilisateur accepte ou refuse le suivi.
@@ -24,11 +26,12 @@ const schema = z.object({ accepte: z.boolean() });
  * précédente. Un utilisateur qui change d'avis n'a rien de plus à faire.
  */
 export const POST = withAuth(async (req: NextRequest, userId: string) => {
-  const { accepte } = schema.parse(await req.json());
+  const { accepte, version } = schema.parse(await req.json());
   await prisma.geoConsentement.upsert({
     where: { userId },
-    create: { userId, accepte },
-    update: { accepte, decideAt: new Date() },
+    create: { userId, accepte, version },
+    update: { accepte, version, decideAt: new Date() },
   });
+  if (!accepte) await fermerSuivisDe(userId);
   return ok({ accepte });
 });
