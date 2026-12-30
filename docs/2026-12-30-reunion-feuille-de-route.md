@@ -14,7 +14,7 @@ ensuite. Choufouane travaille sur alanyaCenter ; il est dans son propre groupe.
 
 ## A. Steve + Bria — à traiter EN PREMIER
 
-### A1. L'API « suivi de dossier » — `à faire`
+### A1. L'API « suivi de dossier » — `en cours` (Bria)
 
 Une **seule** API générale, créée **de notre côté** (partie administration),
 utilisable par toute la plateforme. Le user a explicitement écarté l'idée d'une
@@ -156,7 +156,7 @@ ouvert. **L'interrupteur fonctionne déjà sans lui** par
 `PUT /api/admin/settings {"inscriptionLibre": false}` — la console ne fait
 qu'habiller ce réglage.
 
-### A6. Diffusion ciblée par organisation et unité — `à faire` (la moitié existe)
+### A6. Diffusion ciblée par organisation et unité — `en cours` (Bria)
 
 ⚠️ **VÉRIFIÉ LE 30/12 : le ciblage par ORGANISATION existe déjà.** `idCompany`
 est un champ de critère de `src/lib/gestion/diffusions.ts`, à côté de `idPays`,
@@ -173,7 +173,7 @@ s'ajoute, pas un remplacement : « on aura les deux mondes ».
 
 Objectif : qu'un message destiné à une unité ne parte pas à tout le monde.
 
-### A7. Deux personnes pour envoyer une diffusion — `à faire`
+### A7. Deux personnes pour envoyer une diffusion — `en cours` (Bria)
 
 Le super administrateur ne doit plus pouvoir diffuser seul. Deux rôles :
 
@@ -198,7 +198,7 @@ jusqu'à **15 minutes** (la durée du jeton d'accès). Si « urgence » veut dir
 **Ce qui reste : l'exposer** à l'admin d'organisation et au chef d'unité — c'est
 la moitié de Choufouane, voir **C2**.
 
-### A9. Effacement à distance des données de l'appareil — `à faire`
+### A9. Effacement à distance des données de l'appareil — `en cours` (Bria)
 
 Motif : même compte bloqué, quelqu'un équipé peut brancher le téléphone et lire
 la base embarquée dans l'application.
@@ -214,7 +214,7 @@ la base embarquée dans l'application.
 ⚠️ **PAS au chef de service / d'unité** — décision explicite du user : « celui-là
 est très délicat ».
 
-### A10. Vérification d'empreinte : le jumeau du backend — `à faire`
+### A10. Vérification d'empreinte : le jumeau du backend — `en cours` (Bria)
 
 ⚠️ **Le plus sensible de toute la liste.** Mot du user : « c'est les éléments qui
 vont envoyer quelqu'un en prison, donc il ne faut pas qu'il y ait de
@@ -258,7 +258,7 @@ La seconde personne reçoit ce rapport.
 ⚠️ **Nuancer le verdict** : éviter l'absolu. Une vérification dit un degré de
 correspondance, pas une vérité.
 
-### A11. Géolocalisation en temps réel — `à faire` : il ne manque que la carte
+### A11. Géolocalisation en temps réel — `en cours` (Bria) : il ne manque que la carte
 
 🔴 **VÉRIFIÉ LE 30/12 : LE GROS EST DÉJÀ CONSTRUIT**, en quatre lots en août
 2026, par Bria. Ne pas le refaire :
