@@ -48,7 +48,33 @@ l'agent. Le modèle le permet déjà : un dossier est rattaché à un service.
 ⚠️ **Le canal est à SENS UNIQUE.** Le destinataire reçoit, il ne peut pas
 répondre : « l'endroit pour écrire est bloqué parce qu'on reçoit seulement ».
 
-### A2. Renommer « agence » en « unité » — `à faire`
+### A2. Renommer « agence » en « unité » — `rien à faire chez nous`
+
+🔴 **VÉRIFIÉ LE 30/12 : LE MOT N'EST PAS AFFICHÉ DANS NOS DÉPÔTS.** Décompte :
+
+| Dépôt | « agence » comme libellé visible |
+|---|---|
+| STAGE-WEB | **0** dans `catalogue-web.ts` |
+| alanya (mobile) | **0** dans les traductions |
+| backend-alanya | **0** libellé (schéma et commentaires seulement) |
+| **alanyaCenter** | **~150**, sur une douzaine d'écrans |
+
+L'écran des collègues (web et mobile) affiche le **nom** de l'agence venu du
+serveur, à côté d'une icône d'immeuble — **il n'écrit jamais le mot « Agence »**.
+Chez nous, « agence » ne vit que dans des commentaires, un nom de champ d'API
+(`c.agence`) et un nom de fonction (`IconeAgence`).
+
+⚠️ **Ne pas renommer le champ d'API.** `agence` traverse backend → web → mobile ;
+le renommer casse le contrat entre trois dépôts pour zéro gain visible.
+
+⚠️ **ET LE RENOMMAGE NE TOUCHE PAS LEURS DONNÉES.** Les agences s'appellent
+« Agence de Douala », « Agence de Yaoundé » — ce sont des noms saisis par les
+entreprises elles-mêmes. Même après le renommage, l'utilisateur lira « Agence de
+Douala » comme nom d'unité. Changer notre vocabulaire ne change pas le leur ; si
+le user veut que ça disparaisse aussi, c'est une reprise de données à demander
+aux organisations, pas une traduction.
+
+**Donc A2 passe en entier chez Choufouane** (nouveau **C4**).
 
 Partout, dans toute la plateforme : `agence` → **unité** (fr) / **unit** (en),
 dans les neuf langues. Le mot `service` ne change pas.
@@ -325,6 +351,17 @@ Motif du user : « si on attend que quelqu'un soit disponible alors qu'il y a un
 urgence à déconnecter quelqu'un ». Les deux, donc, pas l'un ou l'autre.
 
 L'effacement des données (A9) **n'est pas** donné au chef d'unité.
+
+### C4. Renommer « agence » en « unité » — `à faire` (venu de A2)
+
+~150 occurrences visibles sur une douzaine d'écrans : `AgenciesManagement` (51),
+`EmployeesManagement` (28), `CompanyStats` (26), `ColleaguesPage` (14),
+`EmployeeWizardModal` (9), `TicketDetailView` (9), `AdminDashboard` (6),
+`AgentTicketsPage` (6), `EmployeeDetailModal` (5), `UnassignedCompanyAdminNotice`.
+
+**unité** en français, **unit** en anglais. Les libellés et les traductions
+seulement — pas les colonnes, pas les champs d'API. Voir A2 pour la réserve sur
+les noms d'agences déjà saisis par les entreprises.
 
 ### C3. Qui crée les chat centers — `à décider`
 
