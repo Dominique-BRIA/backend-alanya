@@ -105,7 +105,12 @@ Un bouton, dans notre console d'administration, qui **désactive l'inscription
 libre**. L'application ne sert alors qu'aux comptes créés par l'administration
 (du côté de Choufouane). Opération réversible.
 
-### A6. Diffusion ciblée par organisation et unité — `à faire`
+### A6. Diffusion ciblée par organisation et unité — `à faire` (la moitié existe)
+
+⚠️ **VÉRIFIÉ LE 30/12 : le ciblage par ORGANISATION existe déjà.** `idCompany`
+est un champ de critère de `src/lib/gestion/diffusions.ts`, à côté de `idPays`,
+`typeCompte`, `plateforme`, `lastSeen` et `createdAt`. **Ce qui manque est le
+niveau UNITÉ** et l'écran dédié décrit ci-dessous.
 
 Au ciblage existant (pays, etc.), ajouter une option **Organisation** qui ouvre
 une page : on choisit une organisation, le champ voisin se remplit de ses
@@ -127,12 +132,20 @@ Le super administrateur ne doit plus pouvoir diffuser seul. Deux rôles :
 Motif du user, textuel : avec 200 000 personnes sur la plateforme, quelqu'un qui
 diffuse seul peut annoncer la mort d'un président. Discuté avec « les Christ ».
 
-### A8. Déconnexion et blocage à distance — `à faire` (notre moitié)
+### A8. Déconnexion et blocage à distance — `fait chez nous`, à exposer ailleurs
 
-Depuis notre console d'administration **et** depuis l'admin d'organisation :
-bloquer un compte de telle façon que **même avec le bon mot de passe, la
-personne n'entre pas**. Pas seulement dissocier l'appareil. Opération inverse
-(réactivation) prévue.
+⚠️ **VÉRIFIÉ LE 30/12 : c'est DÉJÀ FAIT dans notre console.** `bannir()`
+(`src/lib/gestion/comptes.ts`) pose `exclus: 1`, et **la connexion refuse déjà un
+compte exclu** — le bon mot de passe ne suffit pas, exactement ce que le user
+demande. Les jetons sont coupés dans la foulée. `rehabiliter()` est l'opération
+inverse, elle existe aussi.
+
+Une seule nuance à dire au user : une session **déjà ouverte** peut survivre
+jusqu'à **15 minutes** (la durée du jeton d'accès). Si « urgence » veut dire
+« à la seconde », il faut une coupure immédiate du temps réel en plus.
+
+**Ce qui reste : l'exposer** à l'admin d'organisation et au chef d'unité — c'est
+la moitié de Choufouane, voir **C2**.
 
 Voir **C2** pour la moitié de Choufouane et pour le chef d'unité.
 
@@ -196,7 +209,22 @@ La seconde personne reçoit ce rapport.
 ⚠️ **Nuancer le verdict** : éviter l'absolu. Une vérification dit un degré de
 correspondance, pas une vérité.
 
-### A11. Géolocalisation en temps réel — `à décider` (voir la réserve)
+### A11. Géolocalisation en temps réel — `à faire` : il ne manque que la carte
+
+🔴 **VÉRIFIÉ LE 30/12 : LE GROS EST DÉJÀ CONSTRUIT**, en quatre lots en août
+2026, par Bria. Ne pas le refaire :
+
+- backend : table `Geo` (latitude, longitude, `collect_time`), route de relevé
+  `/api/geo`, le serveur décide qui est suivi, une ligne par relevé, seuil de
+  déplacement de 75 m et battement de cinq minutes ;
+- **consentement** : table `GeoConsentement`, **une décision courante par
+  compte**, avec sa route `/api/geo/consentement` ;
+- mobile : divulgation, permissions, le relevé **survit à la fermeture de
+  l'application**, rappel quand la localisation est coupée, rappel non
+  balayable tant qu'elle l'est, et rallumer relance vraiment la collecte.
+
+**Ce qui manque est la VUE** : la console de suivi, la carte, le plein écran, le
+tracé imprimable.
 
 - activer la géolocalisation et suivre le déplacement sur une carte ;
 - un **nouveau type de compte** où l'on saisit un Alanya ID et où l'on suit la
@@ -207,15 +235,12 @@ correspondance, pas une vérité.
 - l'objet en déplacement en **vert** sur la carte ;
 - carte **libre** (open source) ou notre propre serveur de cartes.
 
-🔴 **RÉSERVE À TRANCHER PAR LE USER — ne pas commencer avant.** Suivre en temps
-réel le porteur d'un Alanya ID depuis une console est précisément ce que la
-politique de Google Play encadre le plus strictement. Ce qu'il faut pour que
-l'application ne soit pas retirée : le **consentement explicite** de la personne
-suivie au moment de l'enrôlement, un **indicateur visible en permanence** sur
-son téléphone pendant le suivi, et la **déclaration** de l'usage. Ce sont les
-conditions d'une fonctionnalité de flotte ou de personnel — elle est autorisée
-à ce prix, pas sans. Le user a lui-même posé la question ; la décision lui
-revient, mais elle doit être prise avant d'écrire une ligne.
+⚠️ **La réserve Google Play est plus légère que je ne l'avais écrite.** Le
+consentement par compte et la divulgation existent **déjà** depuis août — c'est
+exactement ce que la politique exige, et ça a été construit exprès. Il reste un
+seul point à vérifier avant de livrer la carte : que la personne suivie voie un
+**indicateur pendant le suivi**, pas seulement au moment où elle consent. Ce
+n'est pas un obstacle, c'est une case à cocher.
 
 ❓ **À clarifier** : « soit on exploite la base de données des quiz » — ce que
 désigne « les quiz » n'est pas identifiable dans les dépôts. Demander au user
@@ -245,6 +270,12 @@ Quand les modifications sont faites, un résumé court à envoyer au user.
   Deux limites connues : on ne peut pas **retirer** une affectation depuis
   l'écran (le formulaire exige les deux champs), et un agent qui aurait deux
   affectations verrait le serveur en choisir une sans critère d'ordre.
+- **Bloquer un compte** : `bannir()` / `rehabiliter()` — la connexion refuse déjà
+  un compte exclu (voir A8).
+- **Le ciblage d'une diffusion par organisation** : `idCompany` est déjà un champ
+  de critère (voir A6).
+- **La collecte de géolocalisation et son consentement** : quatre lots d'août
+  2026 (voir A11).
 - **L'enseigne** (type de compte 6) : un nom et un numéro Alanya propres, ses
   clés, son journal. C'est déjà « l'expéditeur réservé à une organisation ».
 
