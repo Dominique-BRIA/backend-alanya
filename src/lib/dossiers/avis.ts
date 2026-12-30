@@ -209,7 +209,7 @@ export async function envoyerAvis(req: NextRequest, cle: { id: string }): Promis
     const rendre = (messageId: string, doublon: boolean) =>
       ok({
         messaging_product: PRODUIT,
-        contacts: [{ input: d.to, wa_id: personne.publicNumber }],
+        contacts: [{ input: d.to, alanya_id: personne.publicNumber }],
         messages: [{ id: messageId }],
         header: { organisation: enTete.organisation, unit: enTete.unite, service: enTete.service },
         ...(doublon ? { duplicate: true } : {}),
