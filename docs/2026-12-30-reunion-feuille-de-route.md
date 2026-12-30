@@ -147,8 +147,6 @@ jusqu'à **15 minutes** (la durée du jeton d'accès). Si « urgence » veut dir
 **Ce qui reste : l'exposer** à l'admin d'organisation et au chef d'unité — c'est
 la moitié de Choufouane, voir **C2**.
 
-Voir **C2** pour la moitié de Choufouane et pour le chef d'unité.
-
 ### A9. Effacement à distance des données de l'appareil — `à faire`
 
 Motif : même compte bloqué, quelqu'un équipé peut brancher le téléphone et lire
