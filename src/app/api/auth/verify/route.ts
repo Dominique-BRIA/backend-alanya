@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiInscriptionFermee } from "@/lib/inscription-libre";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, handleError } from "@/lib/http";
 import { verifySchema } from "@/lib/validation";
@@ -18,6 +19,9 @@ const MAX_ATTEMPTS = 5;
 export async function POST(req: NextRequest) {
   try {
     await refuserSiMaintenance();
+    // Création de compte réservée à l'administration, si la console l'a décidé
+    // (30/12/2026). Les DEUX portes sont gardées : voir `inscription-libre.ts`.
+    await refuserSiInscriptionFermee();
     const rl = await rateLimit(`verify:${clientIp(req)}`, 10, 60_000);
     if (!rl.allowed) return fail("Trop de tentatives, réessayez plus tard", 429, "RATE_LIMITED");
 

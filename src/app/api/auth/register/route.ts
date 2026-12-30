@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { refuserSiMaintenance } from "@/lib/maintenance";
+import { refuserSiInscriptionFermee } from "@/lib/inscription-libre";
 import { refuserSiVersionAbsente } from "@/lib/version-client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
@@ -17,6 +18,9 @@ import { signSetupToken } from "@/lib/jwt";
 export async function POST(req: NextRequest) {
   try {
     await refuserSiMaintenance();
+    // Création de compte réservée à l'administration, si la console l'a décidé
+    // (30/12/2026). Les DEUX portes sont gardées : voir `inscription-libre.ts`.
+    await refuserSiInscriptionFermee();
     // Application trop ancienne, si la console le demande (`version-client.ts`).
     await refuserSiVersionAbsente(req);
     const rl = await rateLimit(`register:${clientIp(req)}`, 5, 60_000);
