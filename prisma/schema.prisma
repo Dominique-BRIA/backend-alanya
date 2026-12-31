@@ -327,6 +327,8 @@ model User {
   /// Relevés de position — alimentés par le MOBILE uniquement. Voir [Geo].
   positions       Geo[]
   geoConsentement GeoConsentement?
+  suivisOuverts   SuiviDirect[]    @relation("suivisOuverts")
+  suivisSubis     SuiviDirect[]    @relation("suivisSubis")
   callsMade       CallHistory[]         @relation("CallCaller")
   callsReceived   CallHistory[]         @relation("CallReceiver")
   reservedPhones  ReservedAlanyaPhone[]
@@ -2157,6 +2159,8 @@ model GeoConsentement {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   accepte  Boolean
   decideAt DateTime @default(now()) @map("decide_at") @db.Timestamptz
+  /// 2 : l'écran accepté parlait du suivi EN DIRECT (30/12/2026).
+  version  Int      @default(1) @db.SmallInt
 
   @@map("geo_consentement")
 }
@@ -4584,4 +4588,21 @@ model WebhookLivraison {
   @@unique([developerId, messageId])
   @@index([expireLe], map: "webhook_livraison_expire_idx")
   @@map("webhook_livraison")
+}
+
+/// Qui suit qui en direct sur la carte, et pourquoi (30/12/2026). Le téléphone
+/// suivi l'affiche tant que la ligne est vivante. Voir `src/lib/geo-direct.ts`.
+model SuiviDirect {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  suiveurId    String    @map("suiveur_id") @db.Uuid
+  suiveur      User      @relation("suivisOuverts", fields: [suiveurId], references: [id], onDelete: Cascade)
+  cibleId      String    @map("cible_id") @db.Uuid
+  cible        User      @relation("suivisSubis", fields: [cibleId], references: [id], onDelete: Cascade)
+  motif        String    @db.VarChar(300)
+  debut        DateTime  @default(now()) @db.Timestamptz
+  dernierSigne DateTime  @default(now()) @map("dernier_signe") @db.Timestamptz
+  fin          DateTime? @db.Timestamptz
+
+  @@index([debut(sort: Desc)], map: "suivi_direct_debut_idx")
+  @@map("suivi_direct")
 }

@@ -79,6 +79,8 @@ const PERMISSIONS_SUPER_ADMIN_SEUL = [
   // La liste des vérifications et leur journal, SANS les résultats : quelqu'un
   // d'autre que les vérificateurs doit pouvoir lire qui a vérifié quoi.
   "empreintes.read",
+  // Le journal des suivis en direct, SANS les positions : même raison.
+  "deplacements.read",
   // Une clé de suivi de dossier fait parler N'IMPORTE QUELLE organisation.
   "dossiers.cles",
   "users.socle",
@@ -116,6 +118,8 @@ const PERMISSIONS_FONCTIONS = {
   "empreintes.demander": ["empreintes.read", "empreintes.demander"],
   "empreintes.autoriser": ["empreintes.read", "empreintes.decider"],
   "diffusions.valider": ["broadcasts.read", "broadcasts.validate"],
+  // Voir quelqu'un se déplacer sur la carte (A11).
+  "deplacements.suivre": ["deplacements.read", "deplacements.suivre"],
   "acces.limite": [],
 } as const;
 

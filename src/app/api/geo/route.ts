@@ -3,6 +3,7 @@ import { ok, fail } from "@/lib/http";
 import { withAuth } from "@/lib/auth-context";
 import { rateLimit } from "@/lib/rate-limit";
 import { positionSchema } from "@/lib/validation";
+import { etatDirect } from "@/lib/geo-direct";
 import {
   INTERVALLE_RELEVE_MIN,
   RELEVE_PERIME_MS,
@@ -51,5 +52,10 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
   return ok({
     collectTime: resultat.collectTime,
     intervalleMin: INTERVALLE_RELEVE_MIN,
+    /** Quelqu'un regarde-t-il en direct ? Le téléphone l'affiche et accélère. */
+    direct: await etatDirect(userId),
   });
 });
+
+/** GET /api/geo — suis-je suivi en direct en ce moment ? Lu à l'ouverture de l'application. */
+export const GET = withAuth(async (_req: NextRequest, userId: string) => ok({ direct: await etatDirect(userId) }));
