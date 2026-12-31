@@ -81,18 +81,11 @@ Douala » comme nom d'unité. Changer notre vocabulaire ne change pas le leur ; 
 le user veut que ça disparaisse aussi, c'est une reprise de données à demander
 aux organisations, pas une traduction.
 
-**Donc A2 passe en entier chez Choufouane** (nouveau **C4**).
-
-Partout, dans toute la plateforme : `agence` → **unité** (fr) / **unit** (en),
-dans les neuf langues. Le mot `service` ne change pas.
-
 Motif du user : « j'essaie de réfléchir à beaucoup de possibilités, je veux que
 ça s'adapte à beaucoup de situations » — « agence » est un mot d'entreprise, une
 armée ou un ministère n'a pas d'agences.
 
-⚠️ Le renommage touche l'**affichage**, pas les colonnes : la table `agence` et
-`Fonction.idAgence` peuvent garder leur nom. Changer les colonnes impose une
-migration à Choufouane sans rien apporter.
+**Donc A2 passe en entier chez Choufouane** (nouveau **C4**).
 
 ### A3. L'API OTP — `fait en partie` (Bria)
 
