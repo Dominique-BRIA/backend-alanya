@@ -14,7 +14,14 @@ ensuite. Choufouane travaille sur alanyaCenter ; il est dans son propre groupe.
 
 ## A. Steve + Bria — à traiter EN PREMIER
 
-### A1. L'API « suivi de dossier » — `en cours` (Bria)
+### A1. L'API « suivi de dossier » — `fait` (Bria), rien de déployé
+
+**Livré le 30/12** : serveur `96de1fb` et `f0fa0f1`, console `61e01b1`, site
+`e43b032`, mobile `690e5a1`. Banc `scripts/dossiers-banc.mjs` (42 contrôles).
+`POST /api/v1/case-updates`, clé créée dans la console (« Suivi de dossier »).
+⚠️ Une clé peut écrire au nom de **toutes** les organisations : elle va au
+serveur de la plateforme, pas à une organisation.
+**Reste** : que la plateforme des organisations appelle l'API (Choufouane).
 
 Une **seule** API générale, créée **de notre côté** (partie administration),
 utilisable par toute la plateforme. Le user a explicitement écarté l'idée d'une
@@ -87,7 +94,13 @@ armée ou un ministère n'a pas d'agences.
 `Fonction.idAgence` peuvent garder leur nom. Changer les colonnes impose une
 migration à Choufouane sans rien apporter.
 
-### A3. L'API OTP — `à faire` (la base existe déjà)
+### A3. L'API OTP — `fait en partie` (Bria)
+
+**Livré le 30/12** (serveur `96de1fb`) : le code arrive comme un message du
+compte officiel « Alanya Work », à sens unique, et ne s'affiche plus dans la
+notification. **Reste** : la double authentification à l'entrée des **deux
+consoles**, et l'effacement du message après cinq minutes, que le user n'a pas
+encore tranché.
 
 ⚠️ **La double authentification EXISTE DÉJÀ depuis le 18/10/2026**
 (`src/lib/deux-etapes.ts`) : mot de passe, puis code à six chiffres, cinq
@@ -125,7 +138,10 @@ n'a de valeur que sans exception.
 code. Deux API, ce serait deux chemins à tenir, et dans six mois l'un aura une
 vérification que l'autre n'a pas.
 
-### A5. Blocage de la création de comptes — `fait le 30/12`, une poussée bloquée
+### A5. Blocage de la création de comptes — `fait le 30/12`, rien de déployé
+
+✅ L'interrupteur de la console est poussé par Bria (`b37b297`). Le passage en
+rouge plus bas n'est plus d'actualité.
 
 Réglage `inscriptionLibre` dans `plateforme.reglages`, à côté de la maintenance.
 Réversible, réservé au super-admin, relu au plus toutes les 10 s.
@@ -156,7 +172,9 @@ ouvert. **L'interrupteur fonctionne déjà sans lui** par
 `PUT /api/admin/settings {"inscriptionLibre": false}` — la console ne fait
 qu'habiller ce réglage.
 
-### A6. Diffusion ciblée par organisation et unité — `en cours` (Bria)
+### A6. Diffusion ciblée par organisation et unité — `fait` (Bria), rien de déployé
+
+Serveur `e7548df`, console `b37b297`. On vise des unités **ou** des services.
 
 ⚠️ **VÉRIFIÉ LE 30/12 : le ciblage par ORGANISATION existe déjà.** `idCompany`
 est un champ de critère de `src/lib/gestion/diffusions.ts`, à côté de `idPays`,
@@ -173,7 +191,11 @@ s'ajoute, pas un remplacement : « on aura les deux mondes ».
 
 Objectif : qu'un message destiné à une unité ne parte pas à tout le monde.
 
-### A7. Deux personnes pour envoyer une diffusion — `en cours` (Bria)
+### A7. Deux personnes pour envoyer une diffusion — `fait` (Bria), rien de déployé
+
+Serveur `e7548df`, console `b37b297`. ⚠️ Dès la mise en service, **aucune
+diffusion ne part** tant que le super-administrateur n'a pas donné la fonction
+« Valider les diffusions » à un second compte.
 
 Le super administrateur ne doit plus pouvoir diffuser seul. Deux rôles :
 
@@ -183,7 +205,12 @@ Le super administrateur ne doit plus pouvoir diffuser seul. Deux rôles :
 Motif du user, textuel : avec 200 000 personnes sur la plateforme, quelqu'un qui
 diffuse seul peut annoncer la mort d'un président. Discuté avec « les Christ ».
 
-### A8. Déconnexion et blocage à distance — `fait chez nous`, à exposer ailleurs
+### A8. Déconnexion et blocage à distance — `fait` chez nous (Bria), à appeler ailleurs
+
+**Livré le 30/12** (serveur `ecbbf61`, console `2c2150a`) : la coupure est
+**immédiate**, le délai de quinze minutes décrit plus bas n'existe plus. La
+plateforme des organisations peut appeler notre serveur avec
+`CLE_SERVICE_COMPTES` (à poser ; sans elle, tout est refusé). Reste C2.
 
 ⚠️ **VÉRIFIÉ LE 30/12 : c'est DÉJÀ FAIT dans notre console.** `bannir()`
 (`src/lib/gestion/comptes.ts`) pose `exclus: 1`, et **la connexion refuse déjà un
@@ -198,7 +225,12 @@ jusqu'à **15 minutes** (la durée du jeton d'accès). Si « urgence » veut dir
 **Ce qui reste : l'exposer** à l'admin d'organisation et au chef d'unité — c'est
 la moitié de Choufouane, voir **C2**.
 
-### A9. Effacement à distance des données de l'appareil — `en cours` (Bria)
+### A9. Effacement à distance des données de l'appareil — `fait` (Bria), rien de déployé
+
+Serveur `ecbbf61`, console `2c2150a`, site `8055eca`, mobile `26a24bb`. Banc
+`scripts/blocage-banc.mjs` (27 contrôles). Limites : l'appareil doit avoir
+l'application à jour, et ce que la personne a enregistré dans sa galerie ou ses
+téléchargements ne s'efface pas.
 
 Motif : même compte bloqué, quelqu'un équipé peut brancher le téléphone et lire
 la base embarquée dans l'application.
@@ -214,7 +246,15 @@ la base embarquée dans l'application.
 ⚠️ **PAS au chef de service / d'unité** — décision explicite du user : « celui-là
 est très délicat ».
 
-### A10. Vérification d'empreinte : le jumeau du backend — `en cours` (Bria)
+### A10. Vérification d'empreinte : le jumeau du backend — `fait` (Bria), rien de déployé
+
+Serveur `0bafad7`, console `b37b297`, site `a071f04`, mobile `3f0a704`. Banc
+`scripts/reunion-30-12-banc.mjs`.
+
+🔴 **ÉCART AVEC CE QUI EST ÉCRIT PLUS BAS** : la vérification dans l'application
+est **masquée**, alors que ce fichier dit qu'elle « reste telle quelle ». Elle
+laissait une personne seule lire un nom, ce que la règle des deux personnes
+interdit. Le réglage `empreinteApplication` la rouvre. Au user de trancher.
 
 ⚠️ **Le plus sensible de toute la liste.** Mot du user : « c'est les éléments qui
 vont envoyer quelqu'un en prison, donc il ne faut pas qu'il y ait de
@@ -258,7 +298,20 @@ La seconde personne reçoit ce rapport.
 ⚠️ **Nuancer le verdict** : éviter l'absolu. Une vérification dit un degré de
 correspondance, pas une vérité.
 
-### A11. Géolocalisation en temps réel — `en cours` (Bria) : il ne manque que la carte
+### A11. Géolocalisation en temps réel — `fait` (Bria), rien de déployé
+
+Serveur `4524e70`, console `bf597f0`, mobile `89a8f4f`. Migration
+`prisma/manual/2026-12_suivi_direct.sql`, banc `scripts/deplacements-banc.mjs`
+(37 contrôles).
+
+- Le « nouveau type de compte » est une **fonction** donnée compte par compte,
+  avec « Accès limité » si le compte ne doit rien voir d'autre.
+- Motif obligatoire, journal, et seulement les personnes rattachées à une
+  organisation. L'accord est redemandé pour le direct.
+- L'indicateur existe : un bandeau reste affiché sur le téléphone suivi.
+- Application fermée, le direct peut mettre jusqu'à cinq minutes à démarrer.
+- Le fond de carte est libre ; `NEXT_PUBLIC_CARTE_URL` branchera notre serveur.
+- Règle tenue : un suivi est toujours visible par la personne suivie.
 
 🔴 **VÉRIFIÉ LE 30/12 : LE GROS EST DÉJÀ CONSTRUIT**, en quatre lots en août
 2026, par Bria. Ne pas le refaire :
@@ -295,7 +348,9 @@ n'est pas un obstacle, c'est une case à cocher.
 désigne « les quiz » n'est pas identifiable dans les dépôts. Demander au user
 avant de choisir la carte.
 
-### A12. Schéma d'architecture — `à faire`
+### A12. Schéma d'architecture — `fait` (Bria)
+
+Une page, sans nom de technologie. Le PDF est chez Bria : ce dépôt est public.
 
 Un schéma des composants et des technologies, à produire en parallèle.
 
@@ -303,9 +358,27 @@ Un schéma des composants et des technologies, à produire en parallèle.
 règle que partout ailleurs — aucune technologie ni aucun fournisseur nommé dans
 un texte que le user montre.
 
-### A13. Document de synthèse — `à faire`
+### A13. Document de synthèse — `fait` (Bria), à relire avant l'envoi
+
+Deux pages, chez Bria (dépôt public). À compléter avec la partie de Choufouane.
 
 Quand les modifications sont faites, un résumé court à envoyer au user.
+
+### A14. L'API avec un numéro existant — `fait` (Bria), **branche à part**
+
+Demande du 28/12. Serveur `c2606c2` sur `feat/api-numero-existant`, console
+`452e3e4`, site `fc94613`, mobile `d677214`. À fusionner avant la mise en
+service ; marche à suivre dans `docs/2026-12-30-api-numero-existant.md` de cette
+branche.
+
+### Mise en service, dans l'ordre
+
+1. Fusionner `feat/api-numero-existant`, passer les migrations
+   `prisma/manual/2026-12_*.sql` du lot, poser `CLE_SERVICE_COMPTES` et
+   `CLE_APPAREIL_SERVEUR` (API **et** temps réel).
+2. Serveur, puis site et console, puis application mobile.
+3. Donner les fonctions dans la console : deux comptes au moins.
+4. Essais sur de vrais téléphones, aucun n'a encore été fait.
 
 ---
 
